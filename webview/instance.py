@@ -147,8 +147,8 @@ def _open_second_launch(argv: list[str], cwd: str) -> None:
     if webview.windows:
         try:
             window = webview.active_window() or webview.windows[0]
-            # restore() also returns a maximized window to its normal size
-            if window._minimized:
+            # restore() returns a maximized window that is not minimized to its normal size
+            if window.minimized:
                 window.restore()
             window.show()
         except Exception:

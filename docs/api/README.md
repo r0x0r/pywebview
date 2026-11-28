@@ -634,6 +634,22 @@ window.on_top
 
 Get or set whether the window is always on top.
 
+### window.minimized
+
+``` python
+window.minimized
+```
+
+Get whether the window is minimized. The value is updated by the [minimized](#window-events-minimized), [maximized](#window-events-maximized) and [restored](#window-events-restored) events. Before the window is shown, it is the `minimized` argument of `create_window`. Read only.
+
+### window.maximized
+
+``` python
+window.maximized
+```
+
+Get whether the window is maximized (fullscreen on macOS). A maximized window that is minimized stays maximized. The value is updated by the [maximized](#window-events-maximized) and [restored](#window-events-restored) events. Before the window is shown, it is the `maximized` argument of `create_window`. Read only.
+
 ### window.x
 
 ``` python
