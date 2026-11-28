@@ -646,7 +646,14 @@ class BrowserView:
 
         def restore(self):
             def _restore():
-                self.WindowState = WinForms.FormWindowState.Normal
+                # A minimized window that was maximized is maximized again, as on other platforms
+                if (
+                    self.WindowState == WinForms.FormWindowState.Minimized
+                    and self.pywebview_window.maximized
+                ):
+                    self.WindowState = WinForms.FormWindowState.Maximized
+                else:
+                    self.WindowState = WinForms.FormWindowState.Normal
 
             self.Invoke(Func[Type](_restore))
 

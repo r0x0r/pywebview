@@ -892,7 +892,7 @@ Resize window. `width` and `height` are in logical pixels. Optional parameter fi
 window.restore()
 ```
 
-Restore minimized window.
+Restore a minimized or maximized window. A minimized window that was maximized is maximized again.
 
 [Example](/examples/window_state.html)
 

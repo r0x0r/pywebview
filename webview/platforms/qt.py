@@ -768,16 +768,13 @@ class BrowserView(QMainWindow):
         if e.type() != QtCore.QEvent.WindowStateChange:
             return
 
-        if self.windowState() == QtCore.Qt.WindowMinimized:
+        # A maximized window that is minimized has both states
+        state = self.windowState()
+        if state & QtCore.Qt.WindowMinimized:
             self.pywebview_window.events.minimized.set()
-
-        if self.windowState() == QtCore.Qt.WindowMaximized:
+        elif state & QtCore.Qt.WindowMaximized:
             self.pywebview_window.events.maximized.set()
-
-        if self.windowState() == QtCore.Qt.WindowNoState and e.oldState() in (
-            QtCore.Qt.WindowMinimized,
-            QtCore.Qt.WindowMaximized,
-        ):
+        elif e.oldState() & (QtCore.Qt.WindowMinimized | QtCore.Qt.WindowMaximized):
             self.pywebview_window.events.restored.set()
 
     def resizeEvent(self, e):
@@ -838,7 +835,12 @@ class BrowserView(QMainWindow):
         self.setWindowState(QtCore.Qt.WindowMinimized)
 
     def on_window_restore(self):
-        self.setWindowState(QtCore.Qt.WindowNoState)
+        state = self.windowState()
+        if state & QtCore.Qt.WindowMinimized:
+            # A minimized window that was maximized is maximized again, as on other platforms
+            self.setWindowState(state & ~QtCore.Qt.WindowMinimized)
+        else:
+            self.setWindowState(QtCore.Qt.WindowNoState)
         self.raise_()
         self.activateWindow()
 

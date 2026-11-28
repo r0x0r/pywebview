@@ -213,7 +213,11 @@ class BrowserView:
             i = BrowserView.get_instance('window', notification.object())
 
             if i:
-                i.pywebview_window.events.restored.set()
+                # A window that was maximized is maximized again
+                if i.window.isZoomed():
+                    i.pywebview_window.events.maximized.set()
+                else:
+                    i.pywebview_window.events.restored.set()
 
         def windowDidEnterFullScreen_(self, notification):
             i = BrowserView.get_instance('window', notification.object())
