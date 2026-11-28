@@ -15,6 +15,7 @@ from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
     create_cookie,
+    fire_quitting,
     inject_pywebview,
     js_bridge_call,
     open_external_url,
@@ -325,7 +326,7 @@ class BrowserView:
             if result == gtk.ResponseType.CANCEL:
                 return True
 
-        if self.pywebview_window._fire_quitting():
+        if fire_quitting(self.pywebview_window):
             return True
 
         self._is_closed = True

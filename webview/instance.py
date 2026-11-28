@@ -1,10 +1,6 @@
 """
-Launches of the application: the files and URLs a launch asks to open, and single instance mode.
-
-Launches are delivered with webview.events.opened, after webview.events.started. The backends
-deliver the files and URLs the operating system asks to open (macOS Apple Events, Android
-intents). Command lines, at startup and in single instance mode from later launches, are delivered
-as they are, because only the application knows which of its arguments name files to open.
+Single instance mode. A later launch is delivered with webview.events.started, see
+fire_launch().
 
 In single instance mode, a second launch of the application hands its command line to the running
 instance and exits, instead of opening windows of its own.
@@ -16,10 +12,8 @@ only to a pipe created by a process of the same user. On macOS and Linux, the ru
 also holds a lock on a file next to the socket for its lifetime, and removes the file when it
 quits. The operating system releases the lock when a process exits, so a socket whose lock is
 free was left behind by an instance that crashed and is replaced. Messages
-are JSON, never pickles, so a connecting process cannot run code in the running instance.
+are JSON.
 
-webview.events is reached through the webview module at call time, as this module is imported by
-it.
 """
 
 from __future__ import annotations
@@ -31,14 +25,15 @@ import hashlib
 import json
 import logging
 import os
-import queue
+import stat
 import sys
 import tempfile
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.connection import Client, Connection, Listener
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from webview.window import Window
@@ -50,13 +45,16 @@ _CONNECT_ATTEMPTS = 10
 _HAND_OVER_TIMEOUT = 10
 # sun_path holds 104 bytes on macOS and 108 on Linux, including the terminating null
 _MAX_SOCKET_PATH = 103
-# opened handlers that run longer than this hold up later launches noticeably
-_SLOW_HANDLER_TIME = 5
 
-_argv_opened = False
-_open_requests: queue.SimpleQueue = queue.SimpleQueue()
-_open_worker: threading.Thread | None = None
-_open_lock = threading.Lock()
+# Launches of the application are delivered with webview.events.started: the launch of each
+# start() once its first window is shown, and each later request to open files or URLs. Command
+# lines are delivered as they are, as only the application knows which arguments name files.
+_argv_delivered = False
+# One worker fires the launches in the order they arrive
+_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='pywebview-started')
+_lock = threading.Lock()
+# Launches that wait for the first window of start() to be shown, the launch of start() first
+_pending: list[dict[str, Any]] | None = None
 
 # The running instance's listener is process-wide
 _listener: Listener | None = None
@@ -64,89 +62,75 @@ _lock_fd: int | None = None
 _lock_file: str | None = None
 
 
-def fire_started(window: Window) -> None:
-    """Fire webview.events.started in the background, once the first window is shown."""
-    threading.Thread(target=_fire_started, args=(window,), daemon=True).start()
-
-
-def _fire_started(window: Window) -> None:
-    import webview
-
-    # A window destroyed before it is shown never fires shown, which would hold back opened
-    while not window.events.shown.wait(0.1):
-        if window.events.closed.is_set():
-            break
-
-    webview.events.started.set()
-
-
-def open_argv() -> None:
-    """Fire webview.events.opened for the command line, once per process, if it has arguments."""
-    global _argv_opened
-
-    if _argv_opened:
-        return
-
-    _argv_opened = True
-    if sys.argv[1:]:
-        fire_opened([], [], sys.argv[1:])
-
-
-def fire_opened(
+def _fire(
     files: list[str],
     urls: list[str],
     argv: list[str] | None = None,
     cwd: str | None = None,
+    merge: bool = False,
 ) -> None:
-    """Fire webview.events.opened, after webview.events.started. Called by the core and backends."""
-    global _open_worker
-
-    request = {'files': files, 'urls': urls, 'argv': argv or [], 'cwd': cwd or os.getcwd()}
-
-    # A single worker fires the requests one after another, in the order they arrive
-    with _open_lock:
-        _open_requests.put(request)
-
-        if _open_worker is None:
-            _open_worker = threading.Thread(
-                target=_fire_opened, args=(_open_requests,), name='pywebview-opened', daemon=True
-            )
-            _open_worker.start()
-
-
-def _fire_opened(requests: queue.SimpleQueue) -> None:
     import webview
 
-    # The queue is passed in, so that a worker of a reloaded module keeps to its own queue
-    while True:
-        request = requests.get()
-        webview.events.started.wait()
+    launch = {'files': files, 'urls': urls, 'argv': argv or [], 'cwd': cwd or os.getcwd()}
 
-        start = time.monotonic()
-        webview.events.opened._set_in_thread(request)
-        elapsed = time.monotonic() - start
-
-        if elapsed > _SLOW_HANDLER_TIME:
-            logger.warning(
-                f'webview.events.opened handlers took {elapsed:.1f} seconds. Later files and URLs '
-                'wait for them, so handlers should return quickly and run long tasks in a thread.'
-            )
+    with _lock:
+        if _pending is None:
+            _executor.submit(webview.events.started._set_in_thread, launch)
+        elif merge and _pending:
+            # Files and URLs the operating system delivers at launch belong to the launch of start()
+            _pending[0]['files'] += files
+            _pending[0]['urls'] += urls
+        else:
+            _pending.append(launch)
 
 
-def _open_second_launch(argv: list[str], cwd: str) -> None:
-    """Fire webview.events.opened for a later launch and show the application."""
+def fire_started(window: Window) -> None:
+    """
+    Fire webview.events.started for start() once its first window is shown, with the command
+    line of the process on the first start().
+    """
+    global _pending, _argv_delivered
+
+    with _lock:
+        _pending = []
+    _fire([], [], [] if _argv_delivered else sys.argv[1:])
+    _argv_delivered = True
+    threading.Thread(target=_release, args=(window,), daemon=True).start()
+
+
+def _release(window: Window) -> None:
+    global _pending
     import webview
 
-    # Queued at once, so that launches are delivered in the order their command lines arrive,
-    # however long showing the window takes
-    fire_opened([], [], argv, cwd)
+    # A window destroyed before it is shown never fires shown
+    while not window.events.shown.wait(0.1) and not window.events.closed.is_set():
+        pass
 
-    # A launch may arrive while the first window is still starting, before a window can be active
-    webview.events.started.wait()
+    with _lock:
+        for launch in _pending or []:
+            _executor.submit(webview.events.started._set_in_thread, launch)
+        _pending = None
+
+
+def fire_opened(files: list[str], urls: list[str]) -> None:
+    """Fire webview.events.started for files and URLs the operating system asks to open."""
+    _fire(files, urls, merge=True)
+
+
+def fire_launch(argv: list[str], cwd: str) -> None:
+    """Fire webview.events.started for a later launch of the application in single instance mode."""
+    _fire([], [], argv, cwd)
+
+
+def _show_application() -> None:
+    """Show the application for a later launch."""
+    import webview
 
     if webview.windows:
         try:
             window = webview.active_window() or webview.windows[0]
+            # A launch may arrive while the window is still starting
+            window.events.shown.wait()
             # restore() returns a maximized window that is not minimized to its normal size
             if window.minimized:
                 window.restore()
@@ -179,8 +163,13 @@ def _socket_dir() -> str:
 
     os.makedirs(directory, mode=0o700, exist_ok=True)
 
-    if os.stat(directory).st_uid != os.getuid():
-        raise PermissionError(f'{directory} is owned by another user')
+    # The mode applies only to a directory created here. Other users must not be able to reach
+    # the socket in an existing one.
+    info = os.lstat(directory)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise PermissionError(f'{directory} is not a directory owned by the current user')
+    if info.st_mode & 0o077:
+        raise PermissionError(f'{directory} is accessible to other users')
 
     return directory
 
@@ -449,6 +438,13 @@ def _hand_over(connection: Connection) -> bool:
                 ctypes.windll.user32.AllowSetForegroundWindow(pid)
 
             connection.send_bytes(message)
+
+            # Wait until the launch is queued, so that a later launch is queued after it. The
+            # command line has been sent, so it is not handed over again if this fails.
+            with contextlib.suppress(OSError, EOFError):
+                if connection.poll(_HAND_OVER_TIMEOUT):
+                    connection.recv_bytes(64)
+
             return True
     except (OSError, EOFError, ValueError):
         # The running instance quit during the hand over
@@ -463,17 +459,23 @@ def _receive(connection: Connection) -> None:
             raise TimeoutError('A second launch did not send its command line')
 
         message = json.loads(connection.recv_bytes(_MAX_MESSAGE_SIZE))
+        argv, cwd = message.get('argv'), message.get('cwd')
 
-    argv, cwd = message.get('argv'), message.get('cwd')
+        if (
+            not isinstance(argv, list)
+            or not all(isinstance(arg, str) for arg in argv)
+            or not isinstance(cwd, str)
+        ):
+            raise ValueError('Malformed message')
 
-    if (
-        not isinstance(argv, list)
-        or not all(isinstance(arg, str) for arg in argv)
-        or not isinstance(cwd, str)
-    ):
-        raise ValueError('Malformed message')
+        fire_launch(argv, cwd)
 
-    _open_second_launch(argv, cwd)
+        # Acknowledged once queued. The launch waits for it, so launches made one after another
+        # are queued in that order.
+        with contextlib.suppress(OSError):
+            connection.send_bytes(b'ok')
+
+    _show_application()
 
 
 def _handle(connection: Connection) -> None:
@@ -503,7 +505,7 @@ def _serve(listener: Listener) -> None:
 def claim(instance_id: str | bool) -> bool:
     """
     Make this process the single running instance of the application. Each later launch shows
-    the application and fires webview.events.opened with its command line.
+    the application and fires webview.events.started with its command line.
 
     :param instance_id: Identifier of the application. True derives it from the path of the
         application.

@@ -13,6 +13,7 @@ from jnius import autoclass, cast
 
 import webview
 from webview import _state, settings
+from webview.instance import fire_opened
 from webview.models import Request, Response
 from webview.platforms.android.app import App
 from webview.platforms.android.base import run_on_ui_thread
@@ -38,7 +39,7 @@ from webview.platforms.android.jinterface import (
     RequestInterceptor,
     ValueCallback,
 )
-from webview.util import create_cookie, inject_pywebview, js_bridge_call
+from webview.util import create_cookie, fire_quitting, inject_pywebview, js_bridge_call
 
 logger = logging.getLogger('pywebview')
 
@@ -339,7 +340,7 @@ class BrowserView:
 
         def on_quit(dialog, which):
             self.dialog = None
-            if self.pywebview_window._fire_quitting():
+            if fire_quitting(self.pywebview_window):
                 return
             self.pywebview_window.events.closed.set()
             app.stop()
@@ -370,7 +371,8 @@ class BrowserView:
             pass
         elif self.pywebview_window.confirm_close:
             self._quit_confirmation()
-        elif not self.pywebview_window._fire_quitting():
+        else:
+            # Moves the app to the background, which does not quit it, so quitting is not fired
             app.pause()
             self.pywebview_window.events.closed.set()
         return True
@@ -515,7 +517,7 @@ def _copy_content_uri(uri):
 
 
 def _open_intent(intent):
-    """Fire events.opened with the document or URL an ACTION_VIEW intent opens."""
+    """Fire events.started with the document or URL an ACTION_VIEW intent opens."""
     if intent is None or intent.getAction() != _ACTION_VIEW or not intent.getDataString():
         return
 
@@ -529,13 +531,13 @@ def _open_intent(intent):
             elif scheme == 'content':
                 path = _copy_content_uri(intent.getData())
             else:
-                webview.instance.fire_opened([], [url])
+                fire_opened([], [url])
                 return
     except Exception:
         logger.exception(f'Failed to open {url}')
         return
 
-    webview.instance.fire_opened([path], [])
+    fire_opened([path], [])
 
 
 def _on_new_intent(intent):
@@ -824,7 +826,7 @@ def destroy_window(uid):
     if app is None or app.window.uid != uid:
         return
 
-    if app.window._fire_quitting():
+    if fire_quitting(app.window):
         return
 
     app.stop()

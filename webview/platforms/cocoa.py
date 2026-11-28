@@ -21,12 +21,14 @@ import webview
 from webview import FileDialog, _state, windows
 from webview import settings as webview_settings
 from webview.dom import _dnd_state
+from webview.instance import fire_opened
 from webview.menu import Menu, MenuAction, MenuSeparator
 from webview.models import Request, Response
 from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
     create_cookie,
+    fire_quitting,
     has_local_tls_cert,
     inject_pywebview,
     is_local_server_url,
@@ -134,7 +136,7 @@ class BrowserView:
             # arrive here as an Apple Event, not argv
             files = [str(url.path()) for url in opened if url.isFileURL()]
             urls = [str(url.absoluteString()) for url in opened if not url.isFileURL()]
-            webview.instance.fire_opened(files, urls)
+            fire_opened(files, urls)
 
     class WindowHost(AppKit.NSWindow):
         def canBecomeKeyWindow(self):
@@ -1570,7 +1572,7 @@ class BrowserView:
             return Foundation.NO
         if window.confirm_close and not BrowserView.display_confirmation_dialog(quit, cancel, msg):
             return Foundation.NO
-        return Foundation.NO if window._fire_quitting() else Foundation.YES
+        return Foundation.NO if fire_quitting(window) else Foundation.YES
 
     @staticmethod
     def print_webview(webview):

@@ -64,7 +64,7 @@ pyinstaller main.py --add-data output:. --onefile
 
 ## Opening files
 
-To let users open documents with your application, e.g. by double-clicking a file in a file manager, register the file types with the operating system. The opened files are delivered with [webview.events.opened](/api/#webview-events-opened), which also delivers URLs of custom URL schemes registered by the application, e.g. `myapp://item/1`. Subscribe to the event before calling `webview.start()`, so that files opened at launch are not missed.
+To let users open documents with your application, e.g. by double-clicking a file in a file manager, register the file types with the operating system. The opened files are delivered with [webview.events.started](/api/#webview-events-started), which also delivers URLs of custom URL schemes registered by the application, e.g. `myapp://item/1`. Subscribe to the event before calling `webview.start()`, so that files opened at launch are not missed.
 
 ### macOS
 

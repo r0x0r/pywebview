@@ -130,6 +130,7 @@ from webview.platforms.win32 import (
 from webview.screen import Screen
 from webview.util import (
     create_cookie,
+    fire_quitting,
     get_app_root,
     inject_base_uri,
     inject_pywebview,
@@ -1216,9 +1217,8 @@ class BrowserView:
                         result = op.get_results()
 
                         # Window.close() bypasses on_closing, so quitting is fired here
-                        if (
-                            result == ContentDialogResult.PRIMARY
-                            and not self.pywebview_window._fire_quitting()
+                        if result == ContentDialogResult.PRIMARY and not fire_quitting(
+                            self.pywebview_window
                         ):
                             self._closing_confirmed = True
                             self.window.close()
@@ -1228,7 +1228,7 @@ class BrowserView:
                 # have to stop this close so the dialog can be shown
                 return False
 
-            return not self.pywebview_window._fire_quitting()
+            return not fire_quitting(self.pywebview_window)
 
         def on_resize(self, sender: Object, args: WindowSizeChangedEventArgs):
             # args.size is the XAML content area's size, not the outer

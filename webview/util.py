@@ -1144,3 +1144,14 @@ def android_jar_path() -> str:
 
 def stringify_headers(headers: dict[str, Any]) -> dict[str, str]:
     return {k: str(v) for k, v in headers.items()}
+
+
+def fire_quitting(window: Window) -> bool:
+    """
+    Fire webview.events.quitting if window is the last window. Backends call it once the window
+    passed its closing event and close confirmation. Return True if a handler cancelled quitting.
+    """
+    if any(other is not window for other in webview.windows):
+        return False
+
+    return webview.events.quitting.set()

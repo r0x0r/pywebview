@@ -181,7 +181,6 @@ guilib = None
 # Application events, which are not bound to a window. Handlers receive no window argument.
 events = EventContainer()
 events.started = Event(None)
-events.opened = Event(None)
 events.quitting = Event(None, True, 'quitting')
 
 # Served by __getattr__
@@ -242,7 +241,7 @@ def start(
         to run and closed when the GUI loop exits.
     :param single_instance: Allow only one running instance of the application. A later launch
         hands its command line to the running instance and start() returns without starting the
-        GUI. The running instance restores and shows its window and fires webview.events.opened
+        GUI. The running instance restores and shows its window and fires webview.events.started
         with the command line. True identifies the application by its path; a string
         is used as the identifier instead. Default is False.
     """
@@ -301,9 +300,9 @@ def start(
     if len(windows) == 0:
         raise WebViewException('You must create a window first before calling this function.')
 
-    # Opened files and URLs wait for started, which is fired again by each start(). Cleared
-    # before claiming, so that a launch handed over by now waits for this start().
-    events.started.clear()
+    # Queued before claiming, so that this start() fires started before the launches handed
+    # over to it
+    instance.fire_started(windows[0])
 
     if single_instance:
         if not instance.claim(single_instance):
@@ -387,9 +386,6 @@ def start(
 
         if len(windows) > 1:
             threading.Thread(target=_create_children, args=(windows[1:],)).start()
-
-        instance.fire_started(windows[0])
-        instance.open_argv()
 
         if func:
             if args is None:
@@ -537,6 +533,8 @@ def create_window(
             server_instance = None
 
         if not window._initialize(gui=guilib, server=server_instance):
+            # A cancelled window must not count as open, e.g. when quitting
+            windows.remove(window)
             return None
         guilib.create_window(window)
 

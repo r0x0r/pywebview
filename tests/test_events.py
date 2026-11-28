@@ -2,6 +2,8 @@ import os
 import time
 
 import webview
+from webview.instance import fire_opened
+from webview.util import fire_quitting
 
 from .util import run_test
 
@@ -41,8 +43,13 @@ def test_app_events(monkeypatch):
 
     window = webview.create_window('App events test', html='<html><body>TEST</body></html>')
     fired = []
+    webview.events.started += lambda launch: fired.append(launch)
+    # A handler without arguments is called without the launch
     webview.events.started += lambda: fired.append('started')
-    webview.events.opened += lambda request: fired.append(request)
+
+    # Files and URLs the operating system delivers at launch, e.g. on macOS, before the window
+    # is shown, belong to the start
+    window.events.before_show += lambda: fire_opened(['/document.txt'], ['myapp://item/1'])
 
     run_test(webview, window, app_events, (fired, argv))
 
@@ -53,10 +60,14 @@ def app_events(window, fired, argv):
             break
         time.sleep(0.1)
 
-    # Handlers run in their own threads, so only the firing order is guaranteed, not this one
-    assert 'started' in fired, fired
     # The command line is delivered as it is, without guessing which arguments are files
-    assert {'files': [], 'urls': [], 'argv': argv, 'cwd': os.getcwd()} in fired, fired
+    launch = {
+        'files': ['/document.txt'],
+        'urls': ['myapp://item/1'],
+        'argv': argv,
+        'cwd': os.getcwd(),
+    }
+    assert fired == [launch, 'started'], fired
 
 
 def test_quitting():
@@ -70,12 +81,12 @@ def test_quitting():
     webview.events.quitting += on_quitting
 
     # Closing the last window fires quitting, which can cancel it
-    assert window._fire_quitting()
-    assert not window._fire_quitting()
+    assert fire_quitting(window)
+    assert not fire_quitting(window)
 
     # Closing a window while another one is open does not quit
     webview.create_window('Second window')
-    assert not window._fire_quitting()
+    assert not fire_quitting(window)
     assert len(quitting) == 2
 
 

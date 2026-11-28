@@ -19,6 +19,7 @@ from qtpy.QtWidgets import QAction, QApplication, QFileDialog, QMainWindow, QMen
 import webview
 from webview import FileDialog, _state, settings, windows
 from webview.dom import _dnd_state
+from webview.instance import fire_opened
 from webview.menu import Menu, MenuAction, MenuSeparator
 from webview.models import Request, Response
 from webview.screen import Screen
@@ -26,6 +27,7 @@ from webview.util import (
     DEFAULT_HTML,
     create_cookie,
     environ_append,
+    fire_quitting,
     has_local_tls_cert,
     inject_pywebview,
     is_local_server_url,
@@ -118,7 +120,7 @@ def _sigint_handler(signum, frame):
 
 class FileOpenFilter(QtCore.QObject):
     """
-    Forward files and URLs opened through the OS (macOS Apple Events) to events.opened, and handle
+    Forward files and URLs opened through the OS (macOS Apple Events) to events.started, and handle
     quitting the application (Cmd+Q on macOS).
     """
 
@@ -134,9 +136,9 @@ class FileOpenFilter(QtCore.QObject):
         if event.type() == QtCore.QEvent.FileOpen:
             url = event.url()
             if url.isLocalFile():
-                webview.instance.fire_opened([url.toLocalFile()], [])
+                fire_opened([url.toLocalFile()], [])
             else:
-                webview.instance.fire_opened([], [url.toString()])
+                fire_opened([], [url.toString()])
             return True
 
         return super().eventFilter(object, event)
@@ -738,7 +740,7 @@ class BrowserView(QMainWindow):
 
     def closeEvent(self, event):
         if not _quit_confirmed and (
-            not self._should_close() or self.pywebview_window._fire_quitting()
+            not self._should_close() or fire_quitting(self.pywebview_window)
         ):
             event.ignore()
             return
@@ -789,6 +791,8 @@ class BrowserView(QMainWindow):
         return super().eventFilter(object, event)
 
     def on_show_window(self):
+        # A minimized window that was maximized has both states. Keep it maximized.
+        self.setWindowState(self.windowState() & ~QtCore.Qt.WindowMinimized)
         self.show()
         self.raise_()
         self.activateWindow()

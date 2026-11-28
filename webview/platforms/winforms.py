@@ -36,7 +36,7 @@ from webview.platforms.win32 import (
     set_border_color,
 )
 from webview.screen import Screen
-from webview.util import parse_file_type, set_local_tls_cert
+from webview.util import fire_quitting, parse_file_type, set_local_tls_cert
 from webview.window import FixPoint
 
 clr.AddReference('System.Windows.Forms')
@@ -406,7 +406,7 @@ class BrowserView:
                     if result == WinForms.DialogResult.Cancel:
                         args.Cancel = True
 
-            if not args.Cancel and self.pywebview_window._fire_quitting():
+            if not args.Cancel and fire_quitting(self.pywebview_window):
                 args.Cancel = True
 
         def on_resize(self, sender, args):

@@ -63,7 +63,7 @@ def test_second_launch(monkeypatch, tmp_path):
 
     window = webview.create_window('Single instance test', html='<html><body>TEST</body></html>')
     received = []
-    webview.events.opened += lambda request: received.append((request['argv'], request['cwd']))
+    webview.events.started += lambda launch: received.append((launch['argv'], launch['cwd']))
 
     run_test(
         webview,
@@ -79,18 +79,19 @@ def second_launch(window, instance_id, cwd, received):
     assert not webview.is_instance_running(instance_id)
     assert run(instance_id, cwd, CHECK).stdout.strip() == 'True'
 
-    # Every launch fires opened with its command line
+    # Every later launch fires started with its command line, after the start of this instance
     launch(instance_id, cwd)
     launch(instance_id, cwd, 'document.txt', '--option')
 
     for _ in range(50):
-        if len(received) == 2:
+        if len(received) == 3:
             break
         time.sleep(0.1)
 
     # Launches are handled in the order they arrive
     cwd = os.path.realpath(cwd)
-    assert received == [([], cwd), (['document.txt', '--option'], cwd)], received
+    expected = [([], os.getcwd()), ([], cwd), (['document.txt', '--option'], cwd)]
+    assert received == expected, received
 
 
 def launch(instance_id, cwd, *args):
