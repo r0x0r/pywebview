@@ -99,8 +99,7 @@ def _primary_screen_height():
 
 def _staging_path(destination):
     """Return an unused hidden path beside destination for an unfinished download."""
-    directory, name = os.path.split(destination)
-    return os.path.join(directory, f'.{name}.{uuid.uuid4().hex}.download')
+    return os.path.join(os.path.dirname(destination), f'.{uuid.uuid4().hex}.download')
 
 
 def _finish_download(staging, destination):
@@ -322,7 +321,10 @@ class BrowserView:
 
         def download_didFailWithError_resumeData_(self, download, error, resumeData):
             logger.error('Download failed: %s', error.localizedDescription())
-            Foundation.NSFileManager.defaultManager().removeItemAtPath_error_(self.staging, None)
+            # A download can fail before a destination is chosen.
+            staging = getattr(self, 'staging', None)
+            if staging:
+                Foundation.NSFileManager.defaultManager().removeItemAtPath_error_(staging, None)
             self.release()
 
     class ResourceLoadDelegate(AppKit.NSObject):
