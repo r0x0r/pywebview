@@ -362,6 +362,21 @@ class BrowserView:
             .show()
         )
 
+    @run_on_ui_thread
+    def close(self):
+        """Close the window as the user would, with closing and the close confirmation."""
+        # The app may have been replaced since the call was queued
+        if app is None or app.view is not self:
+            return
+
+        if self.pywebview_window.events.closing.set():
+            return
+
+        if self.pywebview_window.confirm_close:
+            self._quit_confirmation()
+        elif not fire_quitting(self.pywebview_window):
+            app.stop()
+
     def _back_pressed(self, v, key_code, event):
         if not (event.getAction() == KeyEvent.ACTION_DOWN and key_code == KeyEvent.KEYCODE_BACK):
             return False
@@ -826,10 +841,7 @@ def destroy_window(uid):
     if app is None or app.window.uid != uid:
         return
 
-    if fire_quitting(app.window):
-        return
-
-    app.stop()
+    app.view.close()
 
 
 def set_title(title, _):
