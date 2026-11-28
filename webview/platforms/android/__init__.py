@@ -502,6 +502,9 @@ _ACTION_VIEW = 'android.intent.action.VIEW'
 _DISPLAY_NAME = '_display_name'  # OpenableColumns.DISPLAY_NAME
 # One worker handles the intents, so that they are delivered in the order they arrive
 _intent_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='pywebview-intent')
+# Held while an intent is delivered and while the app is cleared, so that an intent of an app
+# that has stopped is not delivered to the app that replaces it
+_app_lock = Lock()
 _new_intent_bound = False
 _launch_intent_handled = False
 
@@ -533,32 +536,45 @@ def _copy_content_uri(uri):
     return path
 
 
-def _open_intent(intent):
-    """Fire events.started with the document or URL an ACTION_VIEW intent opens."""
+def _open_intent(intent, owner):
+    """
+    Fire events.started with the document or URL an ACTION_VIEW intent opens, if the app that
+    received the intent is still running.
+    """
     if intent is None or intent.getAction() != _ACTION_VIEW or not intent.getDataString():
+        return
+
+    if app is not owner:
         return
 
     url = intent.getDataString()
     scheme = urlparse(url).scheme
+    files, urls = [], []
 
     try:
         if scheme == 'file':
-            path = unquote(urlparse(url).path)
+            files.append(unquote(urlparse(url).path))
         elif scheme == 'content':
-            path = _copy_content_uri(intent.getData())
+            files.append(_copy_content_uri(intent.getData()))
         else:
-            fire_opened([], [url])
-            return
+            urls.append(url)
     except Exception:
         logger.exception(f'Failed to open {url}')
         return
 
-    fire_opened([path], [])
+    with _app_lock:
+        if app is owner:
+            fire_opened(files, urls)
+            return
+
+    # The app stopped while the document was copied
+    if scheme == 'content':
+        shutil.rmtree(os.path.dirname(files[0]), ignore_errors=True)
 
 
 def _on_new_intent(intent):
     if app:
-        _intent_executor.submit(_open_intent, intent)
+        _intent_executor.submit(_open_intent, intent, app)
 
 
 def create_window(window):
@@ -578,14 +594,15 @@ def create_window(window):
 
     if not _launch_intent_handled:
         _launch_intent_handled = True
-        _intent_executor.submit(_open_intent, activity.getIntent())
+        _intent_executor.submit(_open_intent, activity.getIntent(), app)
 
     try:
         app.run()
     finally:
         # run() blocks until the event loop closes. Without clearing the global
         # the guard above latches forever.
-        app = None
+        with _app_lock:
+            app = None
 
 
 def setup_app():
