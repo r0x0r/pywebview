@@ -209,9 +209,9 @@ class Window:
         self.events.response_received = Event(self)
 
         # A minimized window stays maximized, so that it is maximized again when restored
-        self.events.minimized += lambda: setattr(self, '_minimized', True)
-        self.events.maximized += lambda: self.__set_window_state(False, True)
-        self.events.restored += lambda: self.__set_window_state(False, False)
+        self.events.minimized._internal.append(lambda: setattr(self, '_minimized', True))
+        self.events.maximized._internal.append(lambda: self.__set_window_state(False, True))
+        self.events.restored._internal.append(lambda: self.__set_window_state(False, False))
 
         self._expose_lock = Lock()
         self.dom = DOM(self)

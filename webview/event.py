@@ -40,6 +40,9 @@ class EventContainer:
 class Event:
     def __init__(self, window: Any, should_lock: bool = False, name: str = '') -> None:
         self._items: list[Callable[..., Any]] = []
+        # Called in the thread that fires the event, before the handlers, so that state they
+        # update follows the order in which the backend fires events
+        self._internal: list[Callable[[], None]] = []
         self._should_lock = should_lock
         self._name = name
         self._event = threading.Event()
@@ -103,6 +106,9 @@ class Event:
 
     def set(self, *args: Any, **kwargs: Any) -> bool:
         return_values: list[Any] = []
+
+        for func in self._internal:
+            func()
 
         if self._items:
             if self._should_lock:
