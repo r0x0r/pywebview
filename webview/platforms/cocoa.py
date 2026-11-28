@@ -215,8 +215,11 @@ class BrowserView:
             i = BrowserView.get_instance('window', notification.object())
 
             if i:
-                # A window that was maximized is maximized again
-                if i.window.isZoomed():
+                # A window that was maximized is maximized again. maximize() resizes a
+                # non-resizable window to the screen instead of zooming it, and the user cannot
+                # resize it back, so its tracked state is reliable.
+                resizable = i.window.styleMask() & AppKit.NSResizableWindowMask
+                if i.window.isZoomed() or (not resizable and i.pywebview_window.maximized):
                     i.pywebview_window.events.maximized.set()
                 else:
                     i.pywebview_window.events.restored.set()
