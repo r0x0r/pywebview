@@ -307,6 +307,7 @@ def start(
     if single_instance:
         if not instance.claim(single_instance):
             logger.info('Another instance of the application is running, handing over to it')
+            instance.end_started()
             return
 
     try:
@@ -397,6 +398,7 @@ def start(
         guilib.create_window(windows[0])
     finally:
         stop_event_loop()
+        instance.end_started()
         # Later launches start their own instance, rather than handing over to one without windows
         instance.release()
 

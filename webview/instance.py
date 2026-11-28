@@ -55,6 +55,8 @@ _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='pywebview-star
 _lock = threading.Lock()
 # Launches that wait for the first window of start() to be shown, the launch of start() first
 _pending: list[dict[str, Any]] | None = None
+# Set when the start() that _pending waits for returns
+_startup: threading.Event | None = None
 
 # The running instance's listener is process-wide
 _listener: Listener | None = None
@@ -87,29 +89,48 @@ def _fire(
 def fire_started(window: Window) -> None:
     """
     Fire webview.events.started for start() once its first window is shown, with the command
-    line of the process on the first start().
+    line of the process on the first start() that shows a window.
     """
-    global _pending, _argv_delivered
+    global _pending, _startup
 
+    startup = threading.Event()
     with _lock:
         _pending = []
+        _startup = startup
     _fire([], [], [] if _argv_delivered else sys.argv[1:])
-    _argv_delivered = True
-    threading.Thread(target=_release, args=(window,), daemon=True).start()
+    threading.Thread(target=_release, args=(window, startup), daemon=True).start()
 
 
-def _release(window: Window) -> None:
-    global _pending
+def end_started() -> None:
+    """
+    End the startup of start(). Called when start() returns. If its first window was neither
+    shown nor closed, start() failed or was cancelled, and the launches waiting for it are
+    discarded. The command line is then delivered by a later start().
+    """
+    with _lock:
+        if _startup is not None:
+            _startup.set()
+
+
+def _release(window: Window, startup: threading.Event) -> None:
+    global _pending, _startup, _argv_delivered
     import webview
 
     # A window destroyed before it is shown never fires shown
-    while not window.events.shown.wait(0.1) and not window.events.closed.is_set():
+    while not (window.events.shown.wait(0.1) or window.events.closed.is_set() or startup.is_set()):
         pass
 
     with _lock:
-        for launch in _pending or []:
-            _executor.submit(webview.events.started._set_in_thread, launch)
+        if _startup is not startup:
+            return
+
+        if window.events.shown.is_set() or window.events.closed.is_set():
+            for launch in _pending or []:
+                _executor.submit(webview.events.started._set_in_thread, launch)
+            _argv_delivered = True
+
         _pending = None
+        _startup = None
 
 
 def fire_opened(files: list[str], urls: list[str]) -> None:
