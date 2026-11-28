@@ -13,53 +13,69 @@ from .util import run_test
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-LAUNCH = """
+# The application is identified by its path. Each test uses its own path, which the scripts run
+# with python -c take over as the path of the application.
+APP = """
 import os
+import sys
+
+sys.argv[0] = os.environ['PYWEBVIEW_APP']
+"""
+
+LAUNCH = (
+    APP
+    + """
 import webview
 
 webview.create_window('Second instance', html='<html><body>Second</body></html>')
-webview.start(single_instance=os.environ['PYWEBVIEW_INSTANCE_ID'])
+webview.start(single_instance=True)
 """
+)
 
-CHECK = """
-import os
+CHECK = (
+    APP
+    + """
 import webview
 
-print(webview.is_instance_running(os.environ['PYWEBVIEW_INSTANCE_ID']))
+print(webview.is_instance_running())
 """
+)
 
-CLAIM = """
-import os
+CLAIM = (
+    APP
+    + """
 from webview import instance
 
-assert instance.claim(os.environ['PYWEBVIEW_INSTANCE_ID'])
+assert instance.claim()
 assert instance._listener is not None
 """
+)
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='Named pipes leave no files behind')
-def test_stale_socket(tmp_path):
-    instance_id = 'pywebview-test-stale'
-    address = os.path.join(instance._socket_dir(), f'{instance._key(instance_id)}.sock')
+def test_stale_socket(monkeypatch, tmp_path):
+    app = str(tmp_path / 'stale.py')
+    monkeypatch.setattr('sys.argv', [app])
+    address = os.path.join(instance._socket_dir(), f'{instance._key()}.sock')
 
     # A socket left behind by an instance that crashed
     stale = socket.socket(socket.AF_UNIX)
     stale.bind(address)
     stale.close()
 
-    run(instance_id, tmp_path, CLAIM)
+    run(app, tmp_path, CLAIM)
 
     # The instance removes its socket and lock file when it quits
     assert not os.path.exists(address)
-    assert not os.path.exists(instance._lock_path(instance._key(instance_id)))
+    assert not os.path.exists(instance._lock_path(instance._key()))
 
 
 def test_second_launch(monkeypatch, tmp_path):
     # The running instance's own command line opens nothing
-    monkeypatch.setattr('sys.argv', ['app'])
-    instance_id = 'pywebview-test'
+    app = str(tmp_path / 'app.py')
+    monkeypatch.setattr('sys.argv', [app])
 
-    assert not webview.is_instance_running(instance_id)
+    assert not webview.is_instance_running()
 
     window = webview.create_window('Single instance test', html='<html><body>TEST</body></html>')
     received = []
@@ -69,19 +85,19 @@ def test_second_launch(monkeypatch, tmp_path):
         webview,
         window,
         second_launch,
-        (instance_id, tmp_path, received),
-        start_args={'single_instance': instance_id},
+        (app, tmp_path, received),
+        start_args={'single_instance': True},
     )
 
 
-def second_launch(window, instance_id, cwd, received):
+def second_launch(window, app, cwd, received):
     # Another process sees the running instance, the running instance does not see itself
-    assert not webview.is_instance_running(instance_id)
-    assert run(instance_id, cwd, CHECK).stdout.strip() == 'True'
+    assert not webview.is_instance_running()
+    assert run(app, cwd, CHECK).stdout.strip() == 'True'
 
     # Every later launch fires started with its command line, after the start of this instance
-    launch(instance_id, cwd)
-    launch(instance_id, cwd, 'document.txt', '--option')
+    launch(app, cwd)
+    launch(app, cwd, 'document.txt', '--option')
 
     for _ in range(50):
         if len(received) == 3:
@@ -94,13 +110,13 @@ def second_launch(window, instance_id, cwd, received):
     assert received == expected, received
 
 
-def launch(instance_id, cwd, *args):
+def launch(app, cwd, *args):
     # A launch that fails to hand over opens a window of its own and runs into the timeout
-    run(instance_id, cwd, LAUNCH, *args)
+    run(app, cwd, LAUNCH, *args)
 
 
-def run(instance_id, cwd, script, *args):
-    env = {**os.environ, 'PYTHONPATH': ROOT, 'PYWEBVIEW_INSTANCE_ID': instance_id}
+def run(app, cwd, script, *args):
+    env = {**os.environ, 'PYTHONPATH': ROOT, 'PYWEBVIEW_APP': app}
     result = subprocess.run(
         [sys.executable, '-c', script, *args],
         cwd=cwd,

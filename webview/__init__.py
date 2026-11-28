@@ -208,7 +208,7 @@ def start(
     ssl: bool = False,
     icon: str | None = None,
     event_loop: asyncio.AbstractEventLoop | None = None,
-    single_instance: bool | str = False,
+    single_instance: bool = False,
 ):
     """
     Start a GUI loop and display previously created windows. This function must
@@ -242,8 +242,8 @@ def start(
     :param single_instance: Allow only one running instance of the application. A later launch
         hands its command line to the running instance and start() returns without starting the
         GUI. The running instance restores and shows its window and fires webview.events.started
-        with the command line. True identifies the application by its path; a string
-        is used as the identifier instead. Default is False.
+        with the command line. The application is identified by the path of its executable
+        or main script. Default is False.
     """
     global guilib, renderer
 
@@ -305,7 +305,7 @@ def start(
     instance.fire_started(windows[0])
 
     if single_instance:
-        if not instance.claim(single_instance):
+        if not instance.claim():
             logger.info('Another instance of the application is running, handing over to it')
             instance.end_started()
             return
@@ -624,17 +624,15 @@ def active_window() -> Window | None:
     return None
 
 
-def is_instance_running(instance_id: bool | str = True) -> bool:
+def is_instance_running() -> bool:
     """
     Check whether another instance of the application is running in single instance mode. The
     result is advisory, as an instance may start or exit right after the check.
 
-    :param instance_id: Identifier of the application, the same value as passed to
-        webview.start(single_instance=...). True identifies the application by its path.
     :return: True if another process is the running instance, otherwise False, including in the
         running instance itself.
     """
-    return instance.is_running(instance_id)
+    return instance.is_running()
 
 
 def _get_screens() -> list[Screen]:

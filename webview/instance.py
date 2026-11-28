@@ -161,16 +161,19 @@ def _show_application() -> None:
             logger.exception('Cannot show the window for a second launch of the application')
 
 
-def _key(instance_id: str | bool) -> str:
-    if instance_id is True:
-        instance_id = os.path.normcase(os.path.abspath(sys.argv[0]))
+def _key() -> str:
+    """
+    Identify the application by the path of its executable or main script, so that copies in
+    different folders run separately. Symbolic links resolve to the same application.
+    """
+    path = os.path.normcase(os.path.realpath(sys.argv[0]))
 
     try:
         user = getpass.getuser()
     except Exception:
         user = ''
 
-    return hashlib.sha256(f'{user}:{instance_id}'.encode()).hexdigest()[:24]
+    return hashlib.sha256(f'{user}:{path}'.encode()).hexdigest()[:24]
 
 
 def _socket_dir() -> str:
@@ -523,13 +526,11 @@ def _serve(listener: Listener) -> None:
         threading.Thread(target=_handle, args=(connection,), daemon=True).start()
 
 
-def claim(instance_id: str | bool) -> bool:
+def claim() -> bool:
     """
     Make this process the single running instance of the application. Each later launch shows
     the application and fires webview.events.started with its command line.
 
-    :param instance_id: Identifier of the application. True derives it from the path of the
-        application.
     :return: True if this process is the running instance. False if another instance is
         running, in which case the command line has been handed to it.
     """
@@ -538,7 +539,7 @@ def claim(instance_id: str | bool) -> bool:
     if _listener is not None:
         return True
 
-    key = _key(instance_id)
+    key = _key()
 
     try:
         # The running instance may quit before it receives the command line
@@ -564,18 +565,17 @@ def claim(instance_id: str | bool) -> bool:
     return True
 
 
-def is_running(instance_id: str | bool) -> bool:
+def is_running() -> bool:
     """
     Check whether another process is the running instance of the application.
 
-    :param instance_id: Identifier of the application, as passed to claim().
     :return: True if another process is the running instance. False otherwise, including in
         the running instance itself.
     """
     if _listener is not None:
         return False
 
-    key = _key(instance_id)
+    key = _key()
 
     try:
         if sys.platform == 'win32':
