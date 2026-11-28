@@ -836,7 +836,8 @@ class BrowserView(QMainWindow):
         self.setWindowState(QtCore.Qt.WindowMaximized)
 
     def on_window_minimize(self):
-        self.setWindowState(QtCore.Qt.WindowMinimized)
+        # Keep the maximized state, so that restore() maximizes the window again
+        self.setWindowState(self.windowState() | QtCore.Qt.WindowMinimized)
 
     def on_window_restore(self):
         state = self.windowState()
