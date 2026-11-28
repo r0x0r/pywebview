@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from threading import Lock, Semaphore, Thread
 from urllib.parse import unquote, urlparse
@@ -499,7 +500,8 @@ def create_confirmation_dialog(title, message, _):
 
 _ACTION_VIEW = 'android.intent.action.VIEW'
 _DISPLAY_NAME = '_display_name'  # OpenableColumns.DISPLAY_NAME
-_intent_lock = Lock()
+# One worker handles the intents, so that they are delivered in the order they arrive
+_intent_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='pywebview-intent')
 _new_intent_bound = False
 _launch_intent_handled = False
 
@@ -540,14 +542,13 @@ def _open_intent(intent):
     scheme = urlparse(url).scheme
 
     try:
-        with _intent_lock:
-            if scheme == 'file':
-                path = unquote(urlparse(url).path)
-            elif scheme == 'content':
-                path = _copy_content_uri(intent.getData())
-            else:
-                fire_opened([], [url])
-                return
+        if scheme == 'file':
+            path = unquote(urlparse(url).path)
+        elif scheme == 'content':
+            path = _copy_content_uri(intent.getData())
+        else:
+            fire_opened([], [url])
+            return
     except Exception:
         logger.exception(f'Failed to open {url}')
         return
@@ -557,7 +558,7 @@ def _open_intent(intent):
 
 def _on_new_intent(intent):
     if app:
-        Thread(target=_open_intent, args=(intent,), daemon=True).start()
+        _intent_executor.submit(_open_intent, intent)
 
 
 def create_window(window):
@@ -577,7 +578,7 @@ def create_window(window):
 
     if not _launch_intent_handled:
         _launch_intent_handled = True
-        Thread(target=_open_intent, args=(activity.getIntent(),), daemon=True).start()
+        _intent_executor.submit(_open_intent, activity.getIntent())
 
     try:
         app.run()
