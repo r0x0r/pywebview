@@ -9,16 +9,16 @@ webview.active_window()
 
 Get an instance of the currently active window
 
-## webview.is_instance_running
+## webview.has_running_instance
 
 ``` python
-webview.is_instance_running()
+webview.has_running_instance()
 ```
 
 Return `True` if another instance of the application is running in [single instance mode](#webview-start), and `False` otherwise, including when called in the running instance itself. Use it to run code that a launch handing over to the running instance does not need. The result is advisory, as an instance may start or exit right after the check, so `webview.start(single_instance=True)` remains the authoritative check.
 
 ``` python
-if not webview.is_instance_running():
+if not webview.has_running_instance():
     load_expensive_resources()
 ```
 
@@ -97,7 +97,7 @@ Start a GUI loop and display previously created windows. This function must be c
 * `server_args` - Dictionary of arguments to pass through to the server instantiation
 * `icon` - path to application icon. Generally icon should be specified during bundling, but if you need to set it manually, you can use this parameter. Supported formats are `.ico` on Windows and `.icns` on macOS. On Linux support depends on the desktop environment, but generally `.png` icons are supported.
 * `event_loop` - an asyncio event loop for `async` JS API functions and event handlers. If the loop is not running, _pywebview_ runs it in a background thread. Do not pass the loop that calls `webview.start`: `start` blocks that loop, so a `WebViewException` is raised. If `event_loop` is not set, _pywebview_ starts a loop when the first coroutine runs and closes it when the GUI loop exits. Pending pywebview callback submissions are cancelled on exit, including when a loop is supplied. A supplied loop and its unrelated tasks are left running; stopping and closing that loop is the caller's responsibility.
-* `single_instance` - allow only one running instance of the application. A later launch hands its command line to the running instance, and `webview.start` returns in the later process without starting the GUI. The running instance restores its window if it is minimized, shows and focuses it, and fires [webview.events.started](#webview-events-started) with the command line of the later launch. The application is identified by the path of its executable or main script, so copies of the application in different folders run separately. A symbolic link to the application identifies the same application. Instances of different users do not see each other. On Windows, a launch hands over only to a running instance of the same user. Code that runs before `webview.start` runs in every launch, including in launches that hand over to the running instance. Use [webview.is_instance_running](#webview-is-instance-running) to skip it.
+* `single_instance` - allow only one running instance of the application. A later launch hands its command line to the running instance, and `webview.start` returns in the later process without starting the GUI. The running instance restores its window if it is minimized, shows and focuses it, and fires [webview.events.started](#webview-events-started) with the command line of the later launch. The application is identified by the path of its executable or main script, so copies of the application in different folders run separately. A symbolic link to the application identifies the same application. Instances of different users do not see each other. On Windows, a launch hands over only to a running instance of the same user. Code that runs before `webview.start` runs in every launch, including in launches that hand over to the running instance. Use [webview.has_running_instance](#webview-has-running-instance) to skip it.
 
 #### Examples
 

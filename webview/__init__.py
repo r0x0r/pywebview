@@ -47,7 +47,7 @@ from webview.window import Window
 __all__ = (
     # Stuff that's here
     'active_window',
-    'is_instance_running',
+    'has_running_instance',
     'start',
     'create_window',
     'token',
@@ -624,7 +624,7 @@ def active_window() -> Window | None:
     return None
 
 
-def is_instance_running() -> bool:
+def has_running_instance() -> bool:
     """
     Check whether another instance of the application is running in single instance mode. The
     result is advisory, as an instance may start or exit right after the check.

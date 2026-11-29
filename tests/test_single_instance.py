@@ -37,7 +37,7 @@ CHECK = (
     + """
 import webview
 
-print(webview.is_instance_running())
+print(webview.has_running_instance())
 """
 )
 
@@ -75,7 +75,7 @@ def test_second_launch(monkeypatch, tmp_path):
     app = str(tmp_path / 'app.py')
     monkeypatch.setattr('sys.argv', [app])
 
-    assert not webview.is_instance_running()
+    assert not webview.has_running_instance()
 
     window = webview.create_window('Single instance test', html='<html><body>TEST</body></html>')
     received = []
@@ -92,7 +92,7 @@ def test_second_launch(monkeypatch, tmp_path):
 
 def second_launch(window, app, cwd, received):
     # Another process sees the running instance, the running instance does not see itself
-    assert not webview.is_instance_running()
+    assert not webview.has_running_instance()
     assert run(app, cwd, CHECK).stdout.strip() == 'True'
 
     # Every later launch fires started with its command line, after the start of this instance
