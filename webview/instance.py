@@ -1,6 +1,6 @@
 """
 Single instance mode. A later launch is delivered with webview.events.started, see
-fire_launch().
+handle_launch().
 
 In single instance mode, a second launch of the application hands its command line to the running
 instance and exits, instead of opening windows of its own.
@@ -133,12 +133,12 @@ def _release(window: Window, startup: threading.Event) -> None:
         _startup = None
 
 
-def fire_opened(files: list[str], urls: list[str]) -> None:
+def handle_open_request(files: list[str], urls: list[str]) -> None:
     """Fire webview.events.started for files and URLs the operating system asks to open."""
     _fire(files, urls, merge=True)
 
 
-def fire_launch(argv: list[str], cwd: str) -> None:
+def handle_launch(argv: list[str], cwd: str) -> None:
     """Fire webview.events.started for a later launch of the application in single instance mode."""
     _fire([], [], argv, cwd)
 
@@ -492,7 +492,7 @@ def _receive(connection: Connection) -> None:
         ):
             raise ValueError('Malformed message')
 
-        fire_launch(argv, cwd)
+        handle_launch(argv, cwd)
 
         # Acknowledged once queued. The launch waits for it, so launches made one after another
         # are queued in that order.

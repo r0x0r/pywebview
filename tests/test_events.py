@@ -2,7 +2,7 @@ import os
 import time
 
 import webview
-from webview.instance import fire_opened
+from webview.instance import handle_open_request
 from webview.util import fire_quitting
 
 from .util import run_test
@@ -49,7 +49,7 @@ def test_app_events(monkeypatch):
 
     # Files and URLs the operating system delivers at launch, e.g. on macOS, before the window
     # is shown, belong to the start
-    window.events.before_show += lambda: fire_opened(['/document.txt'], ['myapp://item/1'])
+    window.events.before_show += lambda: handle_open_request(['/document.txt'], ['myapp://item/1'])
 
     run_test(webview, window, app_events, (fired, argv))
 

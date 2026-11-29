@@ -14,7 +14,7 @@ from jnius import autoclass, cast
 
 import webview
 from webview import _state, settings
-from webview.instance import fire_opened
+from webview.instance import handle_open_request
 from webview.models import Request, Response
 from webview.platforms.android.app import App
 from webview.platforms.android.base import run_on_ui_thread
@@ -564,7 +564,7 @@ def _open_intent(intent, owner):
 
     with _app_lock:
         if app is owner:
-            fire_opened(files, urls)
+            handle_open_request(files, urls)
             return
 
     # The app stopped while the document was copied

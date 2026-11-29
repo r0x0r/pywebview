@@ -19,7 +19,7 @@ from qtpy.QtWidgets import QAction, QApplication, QFileDialog, QMainWindow, QMen
 import webview
 from webview import FileDialog, _state, settings, windows
 from webview.dom import _dnd_state
-from webview.instance import fire_opened
+from webview.instance import handle_open_request
 from webview.menu import Menu, MenuAction, MenuSeparator
 from webview.models import Request, Response
 from webview.screen import Screen
@@ -136,9 +136,9 @@ class FileOpenFilter(QtCore.QObject):
         if event.type() == QtCore.QEvent.FileOpen:
             url = event.url()
             if url.isLocalFile():
-                fire_opened([url.toLocalFile()], [])
+                handle_open_request([url.toLocalFile()], [])
             else:
-                fire_opened([], [url.toString()])
+                handle_open_request([], [url.toString()])
             return True
 
         return super().eventFilter(object, event)

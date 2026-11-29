@@ -21,7 +21,7 @@ import webview
 from webview import FileDialog, _state, windows
 from webview import settings as webview_settings
 from webview.dom import _dnd_state
-from webview.instance import fire_opened
+from webview.instance import handle_open_request
 from webview.menu import Menu, MenuAction, MenuSeparator
 from webview.models import Request, Response
 from webview.screen import Screen
@@ -136,7 +136,7 @@ class BrowserView:
             # arrive here as an Apple Event, not argv
             files = [str(url.path()) for url in opened if url.isFileURL()]
             urls = [str(url.absoluteString()) for url in opened if not url.isFileURL()]
-            fire_opened(files, urls)
+            handle_open_request(files, urls)
 
     class WindowHost(AppKit.NSWindow):
         def canBecomeKeyWindow(self):
