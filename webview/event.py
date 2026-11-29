@@ -40,14 +40,18 @@ class EventContainer:
 class Event:
     def __init__(self, window: Any, should_lock: bool = False, name: str = '') -> None:
         self._items: list[Callable[..., Any]] = []
+        # Called in the thread that fires the event, before the handlers, so that state they
+        # update follows the order in which the backend fires events
+        self._internal: list[Callable[[], None]] = []
         self._should_lock = should_lock
         self._name = name
         self._event = threading.Event()
         self._window = window
 
     def _async_error(self) -> str:
+        container = 'window.events' if self._window is not None else 'webview.events'
         return (
-            f'window.events.{self._name} is a blocking event and cannot have async handlers. '
+            f'{container}.{self._name} is a blocking event and cannot have async handlers. '
             'Use a regular function. To run async code before the window closes, cancel closing '
             'and call window.destroy() when done. '
             'See https://pywebview.flowrl.com/api/#window-events'
@@ -60,45 +64,61 @@ class Event:
         ):
             raise TypeError(self._async_error())
 
-    def set(self, *args: Any, **kwargs: Any) -> bool:
-        def execute():
-            for func in self._items:
-                try:
-                    parameters = inspect.signature(func).parameters
-                    if not parameters:
-                        value = func()
-                    elif 'window' in parameters:
-                        value = func(self._window, *args, **kwargs)
-                    else:
-                        value = func(*args, **kwargs)
-
-                    if inspect.isawaitable(value):
-                        if self._should_lock:
-                            # A regular function returned a coroutine (e.g. a lambda wrapping
-                            # one). Blocking events cannot wait for it, so discard it.
-                            if inspect.iscoroutine(value):
-                                value.close()
-                            logger.error(self._async_error())
-                            continue
-
-                        value = run_async(value)
-
-                    return_values.append(value)
-
-                except Exception as e:
-                    logger.exception(e)
-
+    def _execute(self, args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[Any]:
+        """Run the handlers in the calling thread and return their return values."""
         return_values: list[Any] = []
+
+        for func in self._items:
+            try:
+                parameters = inspect.signature(func).parameters
+                if not parameters:
+                    value = func()
+                elif self._window is not None and 'window' in parameters:
+                    value = func(self._window, *args, **kwargs)
+                else:
+                    value = func(*args, **kwargs)
+
+                if inspect.isawaitable(value):
+                    if self._should_lock:
+                        # A regular function returned a coroutine (e.g. a lambda wrapping
+                        # one). Blocking events cannot wait for it, so discard it.
+                        if inspect.iscoroutine(value):
+                            value.close()
+                        logger.error(self._async_error())
+                        continue
+
+                    value = run_async(value)
+
+                return_values.append(value)
+
+            except Exception as e:
+                logger.exception(e)
+
+        return return_values
+
+    def _set_in_thread(self, *args: Any, **kwargs: Any) -> None:
+        """
+        Fire a non-blocking event with its handlers run in the calling thread, so that a caller
+        that fires it repeatedly from one thread runs the handlers in firing order.
+        """
+        self._execute(args, kwargs)
+        self._event.set()
+
+    def set(self, *args: Any, **kwargs: Any) -> bool:
+        return_values: list[Any] = []
+
+        for func in self._internal:
+            func()
 
         if self._items:
             if self._should_lock:
                 _blocking_dispatch.depth = getattr(_blocking_dispatch, 'depth', 0) + 1
                 try:
-                    execute()
+                    return_values = self._execute(args, kwargs)
                 finally:
                     _blocking_dispatch.depth -= 1
             else:
-                threading.Thread(target=execute).start()
+                threading.Thread(target=self._execute, args=(args, kwargs)).start()
 
         self._event.set()
 

@@ -15,6 +15,7 @@ from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
     create_cookie,
+    fire_quitting,
     inject_pywebview,
     js_bridge_call,
     open_external_url,
@@ -325,6 +326,9 @@ class BrowserView:
             if result == gtk.ResponseType.CANCEL:
                 return True
 
+        if fire_quitting(self.pywebview_window):
+            return True
+
         self._is_closed = True
         for res in list(self.js_results.values()):
             res['semaphore'].release()
@@ -361,23 +365,20 @@ class BrowserView:
         return False
 
     def on_window_state_change(self, window, window_state):
-        if window_state.changed_mask & Gdk.WindowState.ICONIFIED:
-            if (
-                Gdk.WindowState.ICONIFIED & window_state.new_window_state
-                == Gdk.WindowState.ICONIFIED
-            ):
-                self.pywebview_window.events.minimized.set()
-            else:
-                self.pywebview_window.events.restored.set()
+        changed = window_state.changed_mask
+        state = window_state.new_window_state
 
-        if window_state.changed_mask & Gdk.WindowState.MAXIMIZED:
-            if (
-                Gdk.WindowState.MAXIMIZED & window_state.new_window_state
-                == Gdk.WindowState.MAXIMIZED
-            ):
-                self.pywebview_window.events.maximized.set()
-            else:
-                self.pywebview_window.events.restored.set()
+        if not changed & (Gdk.WindowState.ICONIFIED | Gdk.WindowState.MAXIMIZED):
+            return
+
+        # A maximized window that is minimized stays maximized, and is maximized when deiconified
+        if state & Gdk.WindowState.ICONIFIED:
+            if changed & Gdk.WindowState.ICONIFIED:
+                self.pywebview_window.events.minimized.set()
+        elif state & Gdk.WindowState.MAXIMIZED:
+            self.pywebview_window.events.maximized.set()
+        else:
+            self.pywebview_window.events.restored.set()
 
     def on_js_bridge_call(self, manager, message):
         body = json.loads(message.get_js_value().to_string())
@@ -572,6 +573,8 @@ class BrowserView:
                 self.window.hide()
         else:
             glib.idle_add(self.window.show_all)
+            # Raise and focus, as show() does on other platforms
+            glib.idle_add(self.window.present)
 
     def hide(self):
         glib.idle_add(self.window.hide)
@@ -1093,6 +1096,10 @@ def get_active_window():
     try:
         active_window = _app.get_active_window()
     except Exception:
+        return None
+
+    # None while no window of the application has focus
+    if active_window is None:
         return None
 
     active_window_number = active_window.get_id()

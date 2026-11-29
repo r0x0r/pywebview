@@ -158,8 +158,8 @@ class Window:
         self.focus = focus
         self.hidden = hidden
         self.on_top = on_top
-        self.minimized = minimized
-        self.maximized = maximized
+        self._minimized = minimized
+        self._maximized = maximized
         self.transparent = transparent
         self.zoomable = zoomable
         self.draggable = draggable
@@ -207,6 +207,11 @@ class Window:
         self.events.moved = Event(self)
         self.events.request_sent = Event(self, True, 'request_sent')
         self.events.response_received = Event(self)
+
+        # A minimized window stays maximized, so that it is maximized again when restored
+        self.events.minimized._internal.append(lambda: setattr(self, '_minimized', True))
+        self.events.maximized._internal.append(lambda: self.__set_window_state(False, True))
+        self.events.restored._internal.append(lambda: self.__set_window_state(False, False))
 
         self._expose_lock = Lock()
         self.dom = DOM(self)
@@ -275,6 +280,20 @@ class Window:
     def y(self) -> int:
         _, y = self.gui.get_position(self.uid)
         return y
+
+    def __set_window_state(self, minimized: bool, maximized: bool) -> None:
+        self._minimized = minimized
+        self._maximized = maximized
+
+    @property
+    def minimized(self) -> bool:
+        """Whether the window is minimized."""
+        return self._minimized
+
+    @property
+    def maximized(self) -> bool:
+        """Whether the window is maximized. A maximized window that is minimized stays maximized."""
+        return self._maximized
 
     @property
     def on_top(self) -> bool:

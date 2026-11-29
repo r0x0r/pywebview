@@ -36,7 +36,7 @@ from webview.platforms.win32 import (
     set_border_color,
 )
 from webview.screen import Screen
-from webview.util import parse_file_type, set_local_tls_cert
+from webview.util import fire_quitting, parse_file_type, set_local_tls_cert
 from webview.window import FixPoint
 
 clr.AddReference('System.Windows.Forms')
@@ -234,7 +234,6 @@ class BrowserView:
                     windll.user32.DestroyIcon(icon_handle)
 
             self.closed = window.events.closed
-            self.closing = window.events.closing
             self.shown = window.events.shown
             self.loaded = window.events.loaded
             self.url = window.real_url
@@ -391,7 +390,7 @@ class BrowserView:
                 self.Invoke(Func[Type](_shutdown))
 
         def on_closing(self, sender, args):
-            should_cancel = self.closing.set()
+            should_cancel = self.pywebview_window.events.closing.set()
             if should_cancel:
                 args.Cancel = True
 
@@ -406,6 +405,9 @@ class BrowserView:
 
                     if result == WinForms.DialogResult.Cancel:
                         args.Cancel = True
+
+            if not args.Cancel and fire_quitting(self.pywebview_window):
+                args.Cancel = True
 
         def on_resize(self, sender, args):
             if self.WindowState == WinForms.FormWindowState.Maximized:
@@ -644,7 +646,14 @@ class BrowserView:
 
         def restore(self):
             def _restore():
-                self.WindowState = WinForms.FormWindowState.Normal
+                # A minimized window that was maximized is maximized again, as on other platforms
+                if (
+                    self.WindowState == WinForms.FormWindowState.Minimized
+                    and self.pywebview_window.maximized
+                ):
+                    self.WindowState = WinForms.FormWindowState.Maximized
+                else:
+                    self.WindowState = WinForms.FormWindowState.Normal
 
             self.Invoke(Func[Type](_restore))
 

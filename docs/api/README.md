@@ -9,6 +9,19 @@ webview.active_window()
 
 Get an instance of the currently active window
 
+## webview.has_running_instance
+
+``` python
+webview.has_running_instance()
+```
+
+Return `True` if another instance of the application is running in [single instance mode](#webview-start), and `False` otherwise, including when called in the running instance itself. Use it to run code that a launch handing over to the running instance does not need. The result is advisory, as an instance may start or exit right after the check, so `webview.start(single_instance=True)` remains the authoritative check.
+
+``` python
+if not webview.has_running_instance():
+    load_expensive_resources()
+```
+
 ## webview.create_window
 
 ``` python
@@ -63,7 +76,7 @@ Create a new _pywebview_ window and returns its instance. Can be used to create 
 webview.start(func=None, args=None, localization={}, gui=None, debug=False,
               http_server=False, http_port=None, user_agent=None, private_mode=True,
               storage_path=None, menu=[], server=http.BottleServer, ssl=False,
-              server_args={}, icon=None, event_loop=None):
+              server_args={}, icon=None, event_loop=None, single_instance=False):
 ```
 
 Start a GUI loop and display previously created windows. This function must be called from a main thread.
@@ -84,11 +97,58 @@ Start a GUI loop and display previously created windows. This function must be c
 * `server_args` - Dictionary of arguments to pass through to the server instantiation
 * `icon` - path to application icon. Generally icon should be specified during bundling, but if you need to set it manually, you can use this parameter. Supported formats are `.ico` on Windows and `.icns` on macOS. On Linux support depends on the desktop environment, but generally `.png` icons are supported.
 * `event_loop` - an asyncio event loop for `async` JS API functions and event handlers. If the loop is not running, _pywebview_ runs it in a background thread. Do not pass the loop that calls `webview.start`: `start` blocks that loop, so a `WebViewException` is raised. If `event_loop` is not set, _pywebview_ starts a loop when the first coroutine runs and closes it when the GUI loop exits. Pending pywebview callback submissions are cancelled on exit, including when a loop is supplied. A supplied loop and its unrelated tasks are left running; stopping and closing that loop is the caller's responsibility.
+* `single_instance` - allow only one running instance of the application. A later launch hands its command line to the running instance, and `webview.start` returns in the later process without starting the GUI. The running instance restores its window if it is minimized, shows and focuses it, and fires [webview.events.started](#webview-events-started) with the command line of the later launch. The application is identified by the path of its executable or main script, so copies of the application in different folders run separately. A symbolic link to the application identifies the same application. Instances of different users do not see each other. On Windows, a launch hands over only to a running instance of the same user. Code that runs before `webview.start` runs in every launch, including in launches that hand over to the running instance. Use [webview.has_running_instance](#webview-has-running-instance) to skip it.
 
 #### Examples
 
 * [Simple window](/examples/simple_browser.html)
 * [Multi-window](/examples/multiple_windows.html)
+
+## webview.events
+
+Application events, which are not bound to a window. Subscribe to them before calling `webview.start()`, using the same `+=` and `-=` syntax as [window events](#window-events). Handlers do not receive a window. Use [webview.active_window](#webview-active-window) or `webview.windows` to reach one.
+
+### webview.events.started
+
+The event is fired when the application starts and whenever the running application is asked to open files or URLs:
+
+* once on every call of `webview.start()`, when the GUI loop is running and the first window is shown, or closed before it was shown
+* on macOS, for files and URLs opened through Finder or the `open` command while the application is running
+* on Android, for `VIEW` intents while the application is running
+* in [single instance mode](#webview-start), for every later launch of the application, also one without arguments
+
+The handler receives a dictionary:
+
+* `files` - absolute paths of the files the operating system asks to open. Empty for a command line.
+* `urls` - URLs the operating system asks to open, e.g. `myapp://item/1` for a custom URL scheme registered by the application. Empty for a command line.
+* `argv` - command line arguments of the launch. Empty when the operating system delivers files or URLs without a command line, and on later calls of `webview.start()` in the same process.
+* `cwd` - working directory of the launch
+
+How files and URLs arrive depends on the platform:
+
+* On Windows and Linux, the operating system passes files and URLs on the command line, and there is no other channel to deliver them. _pywebview_ does not guess which arguments name files, as only the application knows its own options, so `files` and `urls` are empty and the arguments are in `argv`. Resolve relative paths against `cwd`. Opening a file while the application is running starts a new instance of the application, unless `webview.start(single_instance=True)` is used, which fires the event in the running instance instead.
+* On macOS, files and URLs opened at launch are delivered with the first event of `webview.start()`.
+* On Android, documents are copied to the cache directory of the application, and `files` contains the paths of the copies. A document that is still being copied when the window is shown is delivered with an event of its own.
+
+Handle every event the same way, whether it is the first one or a later one. The application must register the file types and URL schemes it opens, see [Opening files](/guide/freezing.html#opening-files). A handler that takes no arguments is called without the dictionary. This event is non-blocking, but its handlers run one launch after another, so that launches are delivered in order. A handler that takes long holds up later launches, so return quickly and run long tasks in a thread.
+
+``` python
+def on_started(launch):
+    # On Windows and Linux, files arrive as command line arguments
+    paths = [os.path.join(launch['cwd'], arg) for arg in launch['argv']]
+    files = launch['files'] + [path for path in paths if os.path.isfile(path)]
+
+    for path in files:
+        webview.windows[0].evaluate_js(f'openDocument({json.dumps(path)})')
+
+webview.events.started += on_started
+```
+
+[Example](/examples/open_file.html)
+
+### webview.events.quitting
+
+The event is fired when the application is about to quit: when the last window passes its [closing](#window-events-closing) event and its close confirmation, when the last window is closed with [window.destroy()](#window-destroy), or when the application is quit on macOS, e.g. with Cmd+Q. It is not fired when the Android back button moves the application to the background. If the event handler returns `False`, quitting is cancelled and the windows stay open. It is not fired if closing is cancelled, also not by the user in the close confirmation. Use it to ask whether to save changes once for the whole application. This event is blocking. Handlers must be regular functions.
 
 ## webview.screens
 
@@ -577,6 +637,22 @@ window.on_top
 
 Get or set whether the window is always on top.
 
+### window.minimized
+
+``` python
+window.minimized
+```
+
+Get whether the window is minimized. The value is updated by the [minimized](#window-events-minimized), [maximized](#window-events-maximized) and [restored](#window-events-restored) events. Before the window is shown, it is the `minimized` argument of `create_window`. Read only.
+
+### window.maximized
+
+``` python
+window.maximized
+```
+
+Get whether the window is maximized (fullscreen on macOS). A maximized window that is minimized stays maximized. The value is updated by the [maximized](#window-events-maximized) and [restored](#window-events-restored) events. Before the window is shown, it is the `maximized` argument of `create_window`. Read only.
+
 ### window.x
 
 ``` python
@@ -658,7 +734,7 @@ If the argument is not specified, then the `"All files (*.*)"` mask is used by d
 window.destroy()
 ```
 
-Destroy the window.
+Destroy the window. The window fires its [closing](#window-events-closing) event and shows the close confirmation first, and its closing can be cancelled, as when the user closes it.
 
 [Example](/examples/destroy_window.html)
 
@@ -819,7 +895,7 @@ Resize window. `width` and `height` are in logical pixels. Optional parameter fi
 window.restore()
 ```
 
-Restore minimized window.
+Restore a minimized or maximized window. A minimized window that was maximized is maximized again.
 
 [Example](/examples/window_state.html)
 

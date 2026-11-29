@@ -16,8 +16,10 @@ from qtpy.QtCore import QByteArray, QJsonValue
 from qtpy.QtGui import QColor, QIcon, QScreen
 from qtpy.QtWidgets import QAction, QApplication, QFileDialog, QMainWindow, QMenuBar, QMessageBox
 
+import webview
 from webview import FileDialog, _state, settings, windows
 from webview.dom import _dnd_state
+from webview.instance import handle_open_request
 from webview.menu import Menu, MenuAction, MenuSeparator
 from webview.models import Request, Response
 from webview.screen import Screen
@@ -25,6 +27,7 @@ from webview.util import (
     DEFAULT_HTML,
     create_cookie,
     environ_append,
+    fire_quitting,
     has_local_tls_cert,
     inject_pywebview,
     is_local_server_url,
@@ -80,6 +83,9 @@ if is_webengine and QtCore.QSysInfo.productType() in ['arch', 'manjaro', 'nixos'
     logger.debug('Enable --no-sandbox flag for arch/manjaro/nixos')
 
 _app_menu = None
+_file_open_filter = None
+# Set while the windows close for a quit that has already fired closing, confirmation and quitting
+_quit_confirmed = False
 _main_window_created = Event()
 _main_window_created.clear()
 # QtWebEngine requires a profile to outlive the pages that use it. Profiles are kept here with the
@@ -110,6 +116,52 @@ def _sigint_handler(signum, frame):
     global _app
     if _app:
         _app.quit()
+
+
+class FileOpenFilter(QtCore.QObject):
+    """
+    Forward files and URLs opened through the OS (macOS Apple Events) to events.started, and handle
+    quitting the application (Cmd+Q on macOS).
+    """
+
+    def eventFilter(self, object, event):
+        if (
+            event.type() == QtCore.QEvent.Quit
+            and event.spontaneous()
+            and isinstance(object, QApplication)
+            and len(BrowserView.instances) > 1
+        ):
+            return self._quit(event)
+
+        if event.type() == QtCore.QEvent.FileOpen:
+            url = event.url()
+            if url.isLocalFile():
+                handle_open_request([url.toLocalFile()], [])
+            else:
+                handle_open_request([], [url.toString()])
+            return True
+
+        return super().eventFilter(object, event)
+
+    def _quit(self, event):
+        """
+        Qt closes the windows one after another and fires quitting only for the last one, after
+        the others have closed. Check all windows first and fire quitting once, as on Cocoa.
+        """
+        global _quit_confirmed
+
+        views = list(BrowserView.instances.values())
+        if not all(view._should_close() for view in views) or webview.events.quitting.set():
+            event.ignore()
+            return True
+
+        _quit_confirmed = True
+        try:
+            _app.event(event)
+        finally:
+            _quit_confirmed = False
+
+        return True
 
 
 class BrowserView(QMainWindow):
@@ -667,12 +719,10 @@ class BrowserView(QMainWindow):
     def showEvent(self, event):
         self.pywebview_window.events.shown.set()
 
-    def closeEvent(self, event):
-        should_cancel = self.pywebview_window.events.closing.set()
-
-        if should_cancel:
-            event.ignore()
-            return
+    def _should_close(self):
+        """Fire closing and ask for confirmation. Return False if closing is cancelled."""
+        if self.pywebview_window.events.closing.set():
+            return False
 
         if self.pywebview_window.confirm_close:
             reply = QMessageBox.question(
@@ -684,8 +734,16 @@ class BrowserView(QMainWindow):
             )
 
             if reply == QMessageBox.No:
-                event.ignore()
-                return
+                return False
+
+        return True
+
+    def closeEvent(self, event):
+        if not _quit_confirmed and (
+            not self._should_close() or fire_quitting(self.pywebview_window)
+        ):
+            event.ignore()
+            return
 
         event.accept()
 
@@ -712,16 +770,13 @@ class BrowserView(QMainWindow):
         if e.type() != QtCore.QEvent.WindowStateChange:
             return
 
-        if self.windowState() == QtCore.Qt.WindowMinimized:
+        # A maximized window that is minimized has both states
+        state = self.windowState()
+        if state & QtCore.Qt.WindowMinimized:
             self.pywebview_window.events.minimized.set()
-
-        if self.windowState() == QtCore.Qt.WindowMaximized:
+        elif state & QtCore.Qt.WindowMaximized:
             self.pywebview_window.events.maximized.set()
-
-        if self.windowState() == QtCore.Qt.WindowNoState and e.oldState() in (
-            QtCore.Qt.WindowMinimized,
-            QtCore.Qt.WindowMaximized,
-        ):
+        elif e.oldState() & (QtCore.Qt.WindowMinimized | QtCore.Qt.WindowMaximized):
             self.pywebview_window.events.restored.set()
 
     def resizeEvent(self, e):
@@ -736,7 +791,11 @@ class BrowserView(QMainWindow):
         return super().eventFilter(object, event)
 
     def on_show_window(self):
+        # A minimized window that was maximized has both states. Keep it maximized.
+        self.setWindowState(self.windowState() & ~QtCore.Qt.WindowMinimized)
         self.show()
+        self.raise_()
+        self.activateWindow()
 
     def on_hide_window(self):
         self.hide()
@@ -777,10 +836,16 @@ class BrowserView(QMainWindow):
         self.setWindowState(QtCore.Qt.WindowMaximized)
 
     def on_window_minimize(self):
-        self.setWindowState(QtCore.Qt.WindowMinimized)
+        # Keep the maximized state, so that restore() maximizes the window again
+        self.setWindowState(self.windowState() | QtCore.Qt.WindowMinimized)
 
     def on_window_restore(self):
-        self.setWindowState(QtCore.Qt.WindowNoState)
+        state = self.windowState()
+        if state & QtCore.Qt.WindowMinimized:
+            # A minimized window that was maximized is maximized again, as on other platforms
+            self.setWindowState(state & ~QtCore.Qt.WindowMinimized)
+        else:
+            self.setWindowState(QtCore.Qt.WindowNoState)
         self.raise_()
         self.activateWindow()
 
@@ -1091,7 +1156,7 @@ def create_window(window):
             browser.pywebview_window.events.shown.set()
 
     if window.uid == 'master':
-        global _app, _app_menu
+        global _app, _app_menu, _file_open_filter
         if _state['menu']:
             _app_menu = QMenuBar()
             _app_menu.setNativeMenuBar(False)
@@ -1100,6 +1165,8 @@ def create_window(window):
             _app_menu = None
 
         _app = QApplication.instance() or QApplication(sys.argv)
+        _file_open_filter = FileOpenFilter()
+        _app.installEventFilter(_file_open_filter)
 
         signal.signal(signal.SIGINT, _sigint_handler)
 

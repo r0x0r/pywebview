@@ -1,14 +1,20 @@
 import json
 import logging
+import os
+import shutil
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from threading import Lock, Semaphore, Thread
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from android.activity import _activity as activity  # noqa
+from android.activity import bind as bind_activity  # noqa
 from jnius import autoclass, cast
 
 import webview
 from webview import _state, settings
+from webview.instance import handle_open_request
 from webview.models import Request, Response
 from webview.platforms.android.app import App
 from webview.platforms.android.base import run_on_ui_thread
@@ -34,7 +40,7 @@ from webview.platforms.android.jinterface import (
     RequestInterceptor,
     ValueCallback,
 )
-from webview.util import create_cookie, inject_pywebview, js_bridge_call
+from webview.util import create_cookie, fire_quitting, inject_pywebview, js_bridge_call
 
 logger = logging.getLogger('pywebview')
 
@@ -334,8 +340,10 @@ class BrowserView:
             self.dialog = None
 
         def on_quit(dialog, which):
-            self.pywebview_window.events.closed.set()
             self.dialog = None
+            if fire_quitting(self.pywebview_window):
+                return
+            self.pywebview_window.events.closed.set()
             app.stop()
 
         if self.dialog:
@@ -355,6 +363,21 @@ class BrowserView:
             .show()
         )
 
+    @run_on_ui_thread
+    def close(self):
+        """Close the window as the user would, with closing and the close confirmation."""
+        # The app may have been replaced since the call was queued
+        if app is None or app.view is not self:
+            return
+
+        if self.pywebview_window.events.closing.set():
+            return
+
+        if self.pywebview_window.confirm_close:
+            self._quit_confirmation()
+        elif not fire_quitting(self.pywebview_window):
+            app.stop()
+
     def _back_pressed(self, v, key_code, event):
         if not (event.getAction() == KeyEvent.ACTION_DOWN and key_code == KeyEvent.KEYCODE_BACK):
             return False
@@ -365,6 +388,7 @@ class BrowserView:
         elif self.pywebview_window.confirm_close:
             self._quit_confirmation()
         else:
+            # Moves the app to the background, which does not quit it, so quitting is not fired
             app.pause()
             self.pywebview_window.events.closed.set()
         return True
@@ -474,8 +498,87 @@ def create_confirmation_dialog(title, message, _):
     return False
 
 
+_ACTION_VIEW = 'android.intent.action.VIEW'
+_DISPLAY_NAME = '_display_name'  # OpenableColumns.DISPLAY_NAME
+# One worker handles the intents, so that they are delivered in the order they arrive
+_intent_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='pywebview-intent')
+# Held while an intent is delivered and while the app is cleared, so that an intent of an app
+# that has stopped is not delivered to the app that replaces it
+_app_lock = Lock()
+_new_intent_bound = False
+_launch_intent_handled = False
+
+
+def _copy_content_uri(uri):
+    """Copy a content:// document into the cache directory and return its path."""
+    resolver = activity.getContentResolver()
+    name = None
+    cursor = resolver.query(uri, None, None, None, None)
+
+    if cursor is not None:
+        try:
+            index = cursor.getColumnIndex(_DISPLAY_NAME)
+            if index >= 0 and cursor.moveToFirst():
+                name = cursor.getString(index)
+        finally:
+            cursor.close()
+
+    name = os.path.basename(name or uri.getLastPathSegment() or '') or 'document'
+
+    with os.fdopen(resolver.openFileDescriptor(uri, 'r').detachFd(), 'rb') as source:
+        # A directory per document, so that documents with the same name do not overwrite each other
+        directory = tempfile.mkdtemp(dir=activity.getCacheDir().getAbsolutePath())
+        path = os.path.join(directory, name)
+
+        with open(path, 'wb') as target:
+            shutil.copyfileobj(source, target)
+
+    return path
+
+
+def _open_intent(intent, owner):
+    """
+    Fire events.started with the document or URL an ACTION_VIEW intent opens, if the app that
+    received the intent is still running.
+    """
+    if intent is None or intent.getAction() != _ACTION_VIEW or not intent.getDataString():
+        return
+
+    if app is not owner:
+        return
+
+    url = intent.getDataString()
+    scheme = urlparse(url).scheme
+    files, urls = [], []
+
+    try:
+        if scheme == 'file':
+            files.append(unquote(urlparse(url).path))
+        elif scheme == 'content':
+            files.append(_copy_content_uri(intent.getData()))
+        else:
+            urls.append(url)
+    except Exception:
+        logger.exception(f'Failed to open {url}')
+        return
+
+    with _app_lock:
+        if app is owner:
+            handle_open_request(files, urls)
+            return
+
+    # The app stopped while the document was copied
+    if scheme == 'content':
+        shutil.rmtree(os.path.dirname(files[0]), ignore_errors=True)
+
+
+def _on_new_intent(intent):
+    if app:
+        _intent_executor.submit(_open_intent, intent, app)
+
+
 def create_window(window):
-    global app
+    global app, _new_intent_bound, _launch_intent_handled
 
     if app:
         logger.error('Multiple windows are not supported on Android')
@@ -483,12 +586,23 @@ def create_window(window):
 
     app = AndroidApp(window)
 
+    # Documents opened from other apps arrive as ACTION_VIEW intents: the launch intent at
+    # startup, and onNewIntent while the app is running (singleTask launch mode).
+    if not _new_intent_bound:
+        _new_intent_bound = True
+        bind_activity(on_new_intent=_on_new_intent)
+
+    if not _launch_intent_handled:
+        _launch_intent_handled = True
+        _intent_executor.submit(_open_intent, activity.getIntent(), app)
+
     try:
         app.run()
     finally:
         # run() blocks until the event loop closes. Without clearing the global
         # the guard above latches forever.
-        app = None
+        with _app_lock:
+            app = None
 
 
 def setup_app():
@@ -745,7 +859,7 @@ def destroy_window(uid):
     if app is None or app.window.uid != uid:
         return
 
-    app.stop()
+    app.view.close()
 
 
 def set_title(title, _):

@@ -9,6 +9,8 @@
 
 ### 🐞 Bug fixes
 
+- `QT` `GTK` `Cocoa` Fix the `minimized`, `maximized` and `restored` events for a maximized window that is minimized. Qt did not fire `minimized`, and GTK and Cocoa fired `restored` instead of `maximized` when the window was restored.
+- `QT` `Winforms` `window.restore()` maximizes a minimized window again if it was maximized, as on other platforms.
 - `Cocoa` Fix a download not replacing an existing file after the user confirms Replace in the save dialog. Download failures are now logged. [#1909](https://github.com/r0x0r/pywebview/issues/1909)
 - `GTK` Fix a download not replacing an existing file. The save dialog, also used by `create_file_dialog(FileDialog.SAVE)`, now asks before it replaces a file. Download failures are now logged. [#1909](https://github.com/r0x0r/pywebview/issues/1909)
 - `GTK` Fix request headers modified in a `request_sent` handler sending the page twice, first with the original headers.
@@ -22,13 +24,15 @@
 - `All` Fix `window.dom.window.node` and `evaluate_js` returning an empty list for an object with a `length` property, such as the window object. Only array-like objects other than plain objects, such as `NodeList` and `arguments`, are converted to lists.
 - `All` Fix `element.attributes` overwriting the `data-pywebview-id` attribute, which pywebview uses to find the element. Assigning it is ignored, as when an element is created with attributes.
 - `All` `webview.start()` raises `WebViewException` when pywebview's JavaScript files are missing or cannot be loaded, for example when a packaged application does not include the `webview/js` folder. Previously every window opened without `window.pywebview`, and `evaluate_js` returned `None`, with no error. [#1883](https://github.com/r0x0r/pywebview/issues/1883)
-
+- `Cocoa` `window.destroy()` fires the `closing` event and shows the close confirmation on the main thread, as on other platforms and as when the user closes the window.
 
 ### ⚡ Features
 
 - `All` Cancel a request by returning `False` from a `request_sent` handler. Every request can be cancelled on Windows, QT and Android, but only navigations on GTK and main frame navigations on macOS.
 - `QT` Support the `response_received` event for the main document on Qt 6.6 or newer.
-
+- `All` New application events in `webview.events`, which are not bound to a window. `started` is fired once the GUI loop is running and the first window is shown, and again whenever the running application is asked to open files or URLs, with the files, URLs, command line and working directory of the launch, e.g. a document double-clicked in a file manager or a link of a custom URL scheme. On macOS files and URLs are delivered at launch and while the application is running, where opened files were previously rejected. On Windows and Linux the command line arguments are delivered as they are, for the application to interpret. On Android `started` is fired for `VIEW` intents, with documents copied to the cache directory. `quitting` is fired when the application is about to quit, after the last window passes its `closing` event and close confirmation or on Cmd+Q on macOS, and can cancel quitting. [#569](https://github.com/r0x0r/pywebview/issues/569)
+- `All` New `single_instance` parameter of `webview.start` that allows only one running instance of the application. A later launch hands its command line to the running instance, which shows its window and fires `webview.events.started` with the command line, and then exits. `webview.has_running_instance()` reports whether another instance is running.
+- `All` `window.minimized` and `window.maximized` are read-only properties that report whether the window is minimized or maximized. They are updated by the `minimized`, `maximized` and `restored` events.
 - `WinUI3` New WinUI 3 backend hosting WebView2, for platforms where pythonnet is unavailable, such as Windows on ARM64. Install it with `pip install "pywebview[winui3]"` and select it with `gui='winui3'`; it is also used automatically when WinForms cannot be loaded. Requires the Edge WebView2 Runtime and the Windows App Runtime. [#1837](https://github.com/r0x0r/pywebview/pull/1837)
 - `All` Support `async` JS API functions, exposed functions, event handlers, the `webview.start` function, state change handlers, menu actions and `evaluate_js` callbacks. Handlers of blocking window events (`before_show`, `before_load`, `closing`, `initialized` and `request_sent`) must be regular functions; subscribing an `async` one raises `TypeError`. Coroutines run on an asyncio event loop passed via the new `event_loop` parameter of `webview.start`, or on one started automatically when the first coroutine needs to run. [#1886](https://github.com/r0x0r/pywebview/pull/1886)
 - `All` Include aligned logging levels in console log messages and allow customizing their format through `webview.settings['LOG_FORMAT']`. [#1889](https://github.com/r0x0r/pywebview/pull/1889)
