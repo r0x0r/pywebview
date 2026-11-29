@@ -208,8 +208,14 @@ release by `.github/workflows/docs.yaml`).
 - Every user-visible change → an entry in `docs/CHANGELOG.md` under the `## Unreleased`
   heading (create it if the top of the file is a released version),
   in the established format: `` - `Backend` Description. Thanks @user. [#1234](link) `` grouped
-  under **⚡ Features**, **🚀 Improvements** or **🐞 Bug fixes**. `Backend` is `All`, `Cocoa`,
-  `GTK`, `QT`, `Winforms`, `EdgeChromium` or `Android`.
+  under **💔 BREAKING CHANGES**, **⚡ Features**, **🚀 Improvements** or **🐞 Bug fixes**.
+  `Backend` is `All`, `Android`, `Cocoa`, `EdgeChromium`, `GTK`, `QT`, `Winforms` or `WinUI3`.
+  Rules for the changelog:
+  - Each release has at most one section of each kind, in the order above. Add the entry to the
+    existing section; never create a second one with the same heading.
+  - Keep entries in a section sorted by the first `Backend` tag: `All` first, then the other
+    backends alphabetically. Insert the new entry at its sorted position, after the entries with
+    the same tag. Do not leave blank lines between entries.
 - User-facing strings must go through `webview/localization.py`, not be hardcoded in a backend.
 - **Write in simple technical English.** Use short sentences, plain words and the active voice.
   Prefer "use" over "utilize" and "start" over "initiate". Say what the code does, without
