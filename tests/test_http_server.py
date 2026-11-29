@@ -1,6 +1,10 @@
+import http.client
+import os
+
 import pytest
 
 import webview
+from webview.http import BottleServer
 
 from .util import assert_js, run_test
 
@@ -44,3 +48,33 @@ def assert_ssl(window):
     assert window.evaluate_js('window.location.protocol') == 'https:'
     assert window.get_current_url().startswith('https://')
     assert_func(window)
+
+
+@pytest.mark.parametrize(
+    'host, status',
+    [
+        ('127.0.0.1:{port}', 200),
+        ('localhost:{port}', 200),
+        ('LOCALHOST:{port}', 200),
+        ('evil.example:{port}', 403),
+        ('evil.example', 403),
+        ('127.0.0.1', 403),
+        ('127.0.0.1:1', 403),
+        ('127.0.0.1.evil.example:{port}', 403),
+        ('', 403),
+    ],
+)
+def test_host_header(host, status):
+    """The server rejects requests for other host names, which DNS rebinding produces."""
+    root = os.path.join(os.path.dirname(__file__), 'assets', 'test.html')
+    _, _, server = BottleServer.start_server([root], None)
+    try:
+        conn = http.client.HTTPConnection('127.0.0.1', server.port, timeout=5)
+        conn.putrequest('GET', '/test.html', skip_host=True)
+        if host:
+            conn.putheader('Host', host.format(port=server.port))
+        conn.endheaders()
+        assert conn.getresponse().status == status
+        conn.close()
+    finally:
+        server.stop()

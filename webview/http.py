@@ -62,6 +62,27 @@ def _multithreaded(app: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
+def _host_checked(app: Callable[..., Any], server: BottleServer) -> Callable[..., Any]:
+    """
+    Reject requests whose Host header does not name the server itself. The server is bound to
+    127.0.0.1, but a page in a browser can still reach it through DNS rebinding: its own host name
+    resolves to 127.0.0.1, so the browser treats the server as the same origin.
+    """
+
+    def wrapper(environ, start_response):
+        host = environ.get('HTTP_HOST', '').lower()
+        hostname, _, port = host.rpartition(':') if ':' in host else (host, '', '')
+        default_port = 443 if server.address.startswith('https') else 80
+        port_ok = port == str(server.port) or (not port and server.port == default_port)
+        if hostname not in ('127.0.0.1', 'localhost') or not port_ok:
+            logger.error('Rejected HTTP request with Host header %r', host)
+            start_response('403 Forbidden', [('Content-Type', 'text/plain')])
+            return [b'Forbidden']
+        return app(environ, start_response)
+
+    return wrapper
+
+
 class _QuietHandler(WSGIRequestHandler):
     def log_request(self, *args, **kwargs) -> None:
         pass
@@ -129,7 +150,7 @@ class BottleServer:
         httpd = make_server(
             '127.0.0.1',
             http_port or 0,
-            _multithreaded(app),
+            _multithreaded(_host_checked(app, server)),
             server_class=_ThreadingWSGIServer,
             handler_class=WSGIRequestHandler if _state['debug'] else _QuietHandler,
         )
