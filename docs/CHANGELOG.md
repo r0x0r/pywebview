@@ -11,6 +11,8 @@
 
 - `QT` `GTK` `Cocoa` Fix the `minimized`, `maximized` and `restored` events for a maximized window that is minimized. Qt did not fire `minimized`, and GTK and Cocoa fired `restored` instead of `maximized` when the window was restored.
 - `QT` `Winforms` `window.restore()` maximizes a minimized window again if it was maximized, as on other platforms.
+- `Cocoa` Fix a download not replacing an existing file after the user confirms Replace in the save dialog. Download failures are now logged. [#1909](https://github.com/r0x0r/pywebview/issues/1909)
+- `GTK` Fix a download not replacing an existing file. The save dialog, also used by `create_file_dialog(FileDialog.SAVE)`, now asks before it replaces a file. Download failures are now logged. [#1909](https://github.com/r0x0r/pywebview/issues/1909)
 - `GTK` Fix request headers modified in a `request_sent` handler sending the page twice, first with the original headers.
 - `Cocoa` Fix a `request_sent` handler loading iframe navigations in the whole window, and `response_received` failing on non-HTTP responses such as `file://` pages.
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.

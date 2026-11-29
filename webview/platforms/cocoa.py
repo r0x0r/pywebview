@@ -100,6 +100,56 @@ def _primary_screen_height():
     return screens[0].frame().size.height if screens else 0
 
 
+def _staging_path(destination):
+    """Return an unused hidden path beside destination for an unfinished download."""
+    return os.path.join(os.path.dirname(destination), f'.{uuid.uuid4().hex}.download')
+
+
+def _finish_download(staging, destination):
+    """
+    Move a finished download from staging to destination. An existing file at destination
+    is replaced only if the move succeeds, so it is preserved on failure.
+    """
+    file_manager = Foundation.NSFileManager.defaultManager()
+    staging_url = Foundation.NSURL.fileURLWithPath_(staging)
+    destination_url = Foundation.NSURL.fileURLWithPath_(destination)
+
+    if file_manager.fileExistsAtPath_(destination):
+        ok, _, error = (
+            file_manager.replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error_(
+                destination_url, staging_url, None, 0, None, None
+            )
+        )
+    else:
+        ok, error = file_manager.moveItemAtURL_toURL_error_(staging_url, destination_url, None)
+
+    if not ok:
+        logger.error('Cannot save download to %s: %s', destination, error.localizedDescription())
+        file_manager.removeItemAtPath_error_(staging, None)
+
+
+def _save_session_download(location, error, destination):
+    """Save a file downloaded by NSURLSession to destination."""
+    if error is not None:
+        logger.error('Download failed: %s', error.localizedDescription())
+        return
+    if location is None:
+        return
+
+    # NSURLSession deletes the file at location when the completion handler returns. Move it
+    # beside the destination first, so that the final replacement stays on one volume.
+    staging = _staging_path(destination)
+    ok, move_error = Foundation.NSFileManager.defaultManager().moveItemAtURL_toURL_error_(
+        location, Foundation.NSURL.fileURLWithPath_(staging), None
+    )
+    if ok:
+        _finish_download(staging, destination)
+    else:
+        logger.error(
+            'Cannot save download to %s: %s', destination, move_error.localizedDescription()
+        )
+
+
 class BrowserView:
     instances = {}
     app = AppKit.NSApplication.sharedApplication()
@@ -277,13 +327,27 @@ class BrowserView:
             save_dlg.setDirectoryURL_(Foundation.NSURL.fileURLWithPath_(directory))
             save_dlg.setNameFieldStringValue_(suggestedFilename)
             if save_dlg.runModal() == AppKit.NSFileHandlingPanelOKButton:
-                filename = save_dlg.filename()
-                url = Foundation.NSURL.fileURLWithPath_(filename)
-                completionHandler(url)
+                # WKDownload does not write over an existing file. Download to an unused
+                # path and move the file to the destination once the download finishes.
+                self.destination = save_dlg.filename()
+                self.staging = _staging_path(self.destination)
+                completionHandler(Foundation.NSURL.fileURLWithPath_(self.staging))
             else:
                 completionHandler(None)
+                # Balance the explicit retain() made when this delegate was assigned.
+                # The delegate is weak in WKDownload, so a later callback is not delivered.
+                self.release()
 
-            # Balance the explicit retain() made when this delegate was assigned.
+        def downloadDidFinish_(self, download):
+            _finish_download(self.staging, self.destination)
+            self.release()
+
+        def download_didFailWithError_resumeData_(self, download, error, resumeData):
+            logger.error('Download failed: %s', error.localizedDescription())
+            # A download can fail before a destination is chosen.
+            staging = getattr(self, 'staging', None)
+            if staging:
+                Foundation.NSFileManager.defaultManager().removeItemAtPath_error_(staging, None)
             self.release()
 
     class ResourceLoadDelegate(AppKit.NSObject):
@@ -516,29 +580,17 @@ class BrowserView:
                     save_dlg.setNameFieldStringValue_(save_filename)
 
                 if save_dlg.runModal() == AppKit.NSFileHandlingPanelOKButton:
-                    self._file_name = save_dlg.filename()
+                    destination = save_dlg.filename()
+
+                    def completion_handler(location, response, error):
+                        _save_session_download(location, error, destination)
+
                     dataTask = Foundation.NSURLSession.sharedSession().downloadTaskWithURL_completionHandler_(
-                        navigationResponse.response().URL(), self.download_completionHandler_error_
+                        navigationResponse.response().URL(), completion_handler
                     )
                     dataTask.resume()
-                else:
-                    self._file_name = None
             else:
                 decisionHandler(WebKit.WKNavigationResponsePolicyCancel)
-
-        def download_completionHandler_error_(self, temporaryLocation, response, error):
-            if error is not None:
-                logger.error('Download error:', error)
-            else:
-                if temporaryLocation is not None:
-                    destinationURL = Foundation.NSURL.fileURLWithPath_(self._file_name)
-                    fileManager = Foundation.NSFileManager.defaultManager()
-                    try:
-                        fileManager.moveItemAtURL_toURL_error_(
-                            temporaryLocation, destinationURL, None
-                        )
-                    except Foundation.NSError as moveError:
-                        logger.exception(moveError)
 
         # Show the webview when it finishes loading
         def webView_didCommitNavigation_(self, webview, nav):
