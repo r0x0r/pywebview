@@ -144,27 +144,7 @@ _state = ImmutableDict(
 )
 
 
-_DEPRECATED_DIALOGS = {
-    'OPEN_DIALOG': ('FileDialog.OPEN', 10),
-    'FOLDER_DIALOG': ('FileDialog.FOLDER', 20),
-    'SAVE_DIALOG': ('FileDialog.SAVE', 30),
-}
-
-
 def __getattr__(name: str) -> Any:
-    if name in _DEPRECATED_DIALOGS:
-        replacement, value = _DEPRECATED_DIALOGS[name]
-        logger.warning(
-            f"{name} is deprecated and will be removed in a future version. Use '{replacement}' instead."
-        )
-        return value
-
-    if name == 'DRAG_REGION_SELECTOR':
-        logger.warning(
-            'DRAG_REGION_SELECTOR is deprecated and will be removed in a future version. Use \'settings["DRAG_REGION_SELECTOR"]\' instead.'
-        )
-        return settings['DRAG_REGION_SELECTOR']
-
     if name == 'screens':
         # Queried on every access, so displays are not enumerated on import
         return _get_screens()
