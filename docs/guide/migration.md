@@ -214,4 +214,8 @@ These changes are not about security, but they can also break applications that 
 - **`webview.screens` is a plain list.** Each access of `webview.screens` queries the displays and returns a new list. A list you keep in a variable no longer updates when displays change; read `webview.screens` again instead. It is also no longer exported by `from webview import *`; use `webview.screens`.
 - **`http_port` in use raises `OSError`.** A port passed with `webview.start(http_port=...)` that is already in use raises `OSError` instead of failing silently.
 - **`Window` properties raise `WebViewException`.** `window.width`, `height`, `x`, `y` and `title` raise `WebViewException` instead of `AttributeError` when the window is not ready.
+- **Deprecated names are removed.** Replace them as follows:
+  - `webview.OPEN_DIALOG`, `webview.FOLDER_DIALOG` and `webview.SAVE_DIALOG` → `webview.FileDialog.OPEN`, `webview.FileDialog.FOLDER` and `webview.FileDialog.SAVE`
+  - `webview.DRAG_REGION_SELECTOR` → `webview.settings['DRAG_REGION_SELECTOR']`
+  - `window.set_window_size(width, height)` → `window.resize(width, height)`
 - **State from Javascript is stored as values only.** Updates to `window.pywebview.state` from Javascript can no longer overwrite the internal attributes of `window.state` in Python.

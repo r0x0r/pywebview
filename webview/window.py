@@ -408,18 +408,6 @@ class Window:
         self.gui.hide(self.uid)
 
     @_shown_call
-    def set_window_size(self, width: int, height: int) -> None:
-        """
-        Resize window
-        :param width: desired width of target window
-        :param height: desired height of target window
-        """
-        logger.warning(
-            'This function is deprecated and will be removed in future releases. Use resize() instead'
-        )
-        self.resize(width, height)
-
-    @_shown_call
     def resize(
         self, width: int, height: int, fix_point: FixPoint = FixPoint.NORTH | FixPoint.WEST
     ) -> None:
