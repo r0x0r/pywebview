@@ -83,7 +83,6 @@ if is_webengine and QtCore.QSysInfo.productType() in ['arch', 'manjaro', 'nixos'
     logger.debug('Enable --no-sandbox flag for arch/manjaro/nixos')
 
 _app_menu = None
-_file_open_filter = None
 # Set while the windows close for a quit that has already fired closing, confirmation and quitting
 _quit_confirmed = False
 _main_window_created = Event()
@@ -118,17 +117,18 @@ def _sigint_handler(signum, frame):
         _app.quit()
 
 
-class FileOpenFilter(QtCore.QObject):
+class Application(QApplication):
     """
     Forward files and URLs opened through the OS (macOS Apple Events) to events.started, and handle
-    quitting the application (Cmd+Q on macOS).
+    quitting the application (Cmd+Q on macOS). Qt sends these events to the application object, so
+    they are handled here rather than in an application-wide event filter. PySide crashes when it
+    passes an event filter a QtWebEngine object, because QtWebEngine is built without RTTI.
     """
 
-    def eventFilter(self, object, event):
+    def event(self, event):
         if (
             event.type() == QtCore.QEvent.Quit
             and event.spontaneous()
-            and isinstance(object, QApplication)
             and len(BrowserView.instances) > 1
         ):
             return self._quit(event)
@@ -141,7 +141,7 @@ class FileOpenFilter(QtCore.QObject):
                 handle_open_request([], [url.toString()])
             return True
 
-        return super().eventFilter(object, event)
+        return super().event(event)
 
     def _quit(self, event):
         """
@@ -157,11 +157,15 @@ class FileOpenFilter(QtCore.QObject):
 
         _quit_confirmed = True
         try:
-            _app.event(event)
+            super().event(event)
         finally:
             _quit_confirmed = False
 
         return True
+
+
+def _get_app():
+    return QApplication.instance() or Application(sys.argv)
 
 
 class BrowserView(QMainWindow):
@@ -1119,7 +1123,7 @@ def setup_app():
             'QTWEBENGINE_CHROMIUM_FLAGS',
             f'--remote-debugging-port={settings["REMOTE_DEBUGGING_PORT"]}',
         )
-    _app = QApplication.instance() or QApplication(sys.argv)
+    _app = _get_app()
 
 
 def _release_unused_profiles():
@@ -1156,7 +1160,7 @@ def create_window(window):
             browser.pywebview_window.events.shown.set()
 
     if window.uid == 'master':
-        global _app, _app_menu, _file_open_filter
+        global _app, _app_menu
         if _state['menu']:
             _app_menu = QMenuBar()
             _app_menu.setNativeMenuBar(False)
@@ -1164,9 +1168,7 @@ def create_window(window):
         else:
             _app_menu = None
 
-        _app = QApplication.instance() or QApplication(sys.argv)
-        _file_open_filter = FileOpenFilter()
-        _app.installEventFilter(_file_open_filter)
+        _app = _get_app()
 
         signal.signal(signal.SIGINT, _sigint_handler)
 
@@ -1379,7 +1381,7 @@ def get_size(uid):
 
 def get_screens():
     global _app
-    _app = QApplication.instance() or QApplication(sys.argv)
+    _app = _get_app()
     screens = [
         Screen(
             s.geometry().x(),
