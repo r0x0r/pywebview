@@ -518,11 +518,7 @@ class BrowserView(QMainWindow):
         self.webview = BrowserView.WebView(self)
 
         if is_webengine:
-            environ_append(
-                'QTWEBENGINE_CHROMIUM_FLAGS',
-                '--use-fake-ui-for-media-stream',
-                '--enable-features=AutoplayIgnoreWebAudio',
-            )
+            environ_append('QTWEBENGINE_CHROMIUM_FLAGS', '--enable-features=AutoplayIgnoreWebAudio')
 
         if _state['debug'] and is_webengine:
             # Initialise Remote debugging (need to be done only once)
