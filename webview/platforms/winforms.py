@@ -449,7 +449,9 @@ class BrowserView:
             def _clear_cookies():
                 self.browser.clear_cookies(semaphore)
 
-            self.browser.raise_if_in_navigation_completed('clear_cookies')
+            # A before_load handler of any window may be running inside NavigationCompleted
+            for instance in list(BrowserView.instances.values()):
+                instance.browser.raise_if_in_navigation_completed('clear_cookies')
             semaphore = Semaphore(0)
 
             self.Invoke(Func[Type](_clear_cookies))
