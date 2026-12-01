@@ -940,6 +940,21 @@ class BrowserView(QMainWindow):
 
     def on_clear_data(self, data, semaphore):
         WebsiteData = webview.WebsiteData
+        pending = 1  # Released below once every profile has started clearing
+
+        def on_done():
+            nonlocal pending
+            pending -= 1
+            if pending == 0:
+                semaphore.release()
+
+        def wait_for_cache(profile):
+            def on_cache_cleared():
+                profile.clearHttpCacheCompleted.disconnect(on_cache_cleared)
+                on_done()
+
+            profile.clearHttpCacheCompleted.connect(on_cache_cleared)
+
         try:
             # Windows have their own profile, except in private mode on Qt 6, where they share one
             profiles = []
@@ -948,9 +963,14 @@ class BrowserView(QMainWindow):
                     profiles.append(i.profile)
 
             for profile in profiles:
+                # deleteAllCookies() reports no completion
                 if data & WebsiteData.COOKIES:
                     profile.cookieStore().deleteAllCookies()
                 if data & WebsiteData.CACHE:
+                    # Qt 6.7 and newer report when the cache is cleared
+                    if hasattr(profile, 'clearHttpCacheCompleted'):
+                        pending += 1
+                        wait_for_cache(profile)
                     profile.clearHttpCache()
 
             if data & WebsiteData.COOKIES:
@@ -959,7 +979,7 @@ class BrowserView(QMainWindow):
         except Exception:
             logger.exception('Failed to clear website data')
         finally:
-            semaphore.release()
+            on_done()
 
     def get_current_url(self):
         self.current_url_trigger.emit()
