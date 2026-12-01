@@ -25,6 +25,7 @@ from webview.models import Request, Response
 from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
+    cookie_matches_url,
     create_cookie,
     environ_append,
     fire_quitting,
@@ -947,7 +948,17 @@ class BrowserView(QMainWindow):
         self.set_title_trigger.emit(title)
 
     def get_cookies(self):
-        return list(self.cookies.values())
+        # The cookie list holds the cookies of all websites, and of all windows when they share
+        # a profile, so return only the cookies sent to the current page
+        url = self.get_current_url()
+        return [
+            cookie
+            for cookie in list(self.cookies.values())
+            if any(
+                cookie_matches_url(morsel['domain'], morsel['path'], url, bool(morsel['secure']))
+                for morsel in cookie.values()
+            )
+        ]
 
     def clear_cookies(self):
         self.cookies.clear()

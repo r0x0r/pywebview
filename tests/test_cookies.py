@@ -38,3 +38,25 @@ def clear_cookies_test(window):
     if has_local_storage:
         # clear_cookies() removes only cookies
         assert window.evaluate_js("localStorage.getItem('pywebview')") == 'kept'
+
+
+def test_get_cookies_of_current_website(window):
+    run_test(webview, window, get_cookies_of_current_website_test)
+
+
+def get_cookies_of_current_website_test(window):
+    # localhost and 127.0.0.1 are different cookie hosts, and windows can share cookies
+    other_url = window.get_current_url().replace('127.0.0.1', 'localhost', 1)
+    other_window = webview.create_window('Other website', other_url)
+    other_window.events.loaded.wait(10)
+
+    try:
+        cookies = window.get_cookies()
+        assert len(cookies) == 1
+        assert 'Domain=127.0.0.1' in cookies[0].output()
+
+        other_cookies = other_window.get_cookies()
+        assert len(other_cookies) == 1
+        assert 'Domain=localhost' in other_cookies[0].output()
+    finally:
+        other_window.destroy()
