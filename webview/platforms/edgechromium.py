@@ -45,6 +45,11 @@ for platform in ('win-arm64', 'win-x64', 'win-x86'):
 logger = logging.getLogger('pywebview')
 renderer = 'edgechromium'
 
+# WebView2 controls of this process that use the private session. Its cookies can persist from an
+# earlier run, so they are deleted when the first control starts, but not when another starts while
+# one is open, which would log its windows out.
+_private_webviews = []
+
 
 def wait(semaphore, control):
     """Acquire `semaphore`, pumping messages meanwhile if called from `control`'s UI thread."""
@@ -317,7 +322,11 @@ class WinFormsEdgeChrome(WebView2Core):
         self._apply_settings(sender.CoreWebView2.Settings)
 
         if _state['private_mode']:
-            sender.CoreWebView2.CookieManager.DeleteAllCookies()
+            # Windows remove their control by disposing it
+            _private_webviews[:] = [w for w in _private_webviews if not w.IsDisposed]
+            if not _private_webviews:
+                sender.CoreWebView2.CookieManager.DeleteAllCookies()
+            _private_webviews.append(self.webview)
 
         kind, content = self._get_initial_load()
         if kind == 'url':

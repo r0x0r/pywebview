@@ -877,9 +877,12 @@ class BrowserView:
             data_types = WebKit.WKWebsiteDataStore.allWebsiteDataTypes()
             from_start = WebKit.NSDate.dateWithTimeIntervalSince1970_(0)
             config.setWebsiteDataStore_(self.datastore)
-            self.datastore.removeDataOfTypes_modifiedSince_completionHandler_(
-                data_types, from_start, dummy_completion_handler
-            )
+            # Windows share the data store, so clear it only for the first window. Clearing it for
+            # a later window would log the open windows out.
+            if len(BrowserView.instances) == 1:
+                self.datastore.removeDataOfTypes_modifiedSince_completionHandler_(
+                    data_types, from_start, dummy_completion_handler
+                )
         else:
             config.setWebsiteDataStore_(self.datastore)
 
