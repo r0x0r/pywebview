@@ -1223,6 +1223,9 @@ def _release_unused_profiles():
     for profile, page in list(_profiles_in_use.items()):
         if not isalive(page):
             del _profiles_in_use[profile]
+            # The shared private profile outlives its windows and keeps its cookie history
+            if profile is not _private_profile:
+                _seen_cookies.pop(profile, None)
 
 
 def create_window(window):
