@@ -1102,7 +1102,9 @@ class BrowserView:
         self.window.setFrameOrigin_(window_frame.origin)
 
     def _is_current_website_cookie(self, cookie):
-        return not self.url or cookie_matches_url(cookie.domain(), cookie.path(), self.url)
+        return not self.url or cookie_matches_url(
+            cookie.domain(), cookie.path(), self.url, cookie.isSecure()
+        )
 
     def clear_cookies(self):
         def handler(cookies):

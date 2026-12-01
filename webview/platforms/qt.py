@@ -1185,7 +1185,8 @@ def setup_app():
 
 def _cookie_matches_url(cookie, url):
     return any(
-        cookie_matches_url(morsel['domain'], morsel['path'], url) for morsel in cookie.values()
+        cookie_matches_url(morsel['domain'], morsel['path'], url, bool(morsel['secure']))
+        for morsel in cookie.values()
     )
 
 

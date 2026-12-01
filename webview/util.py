@@ -346,15 +346,18 @@ def base_uri(relative_path: str = '') -> str:
     return f'file://{os.path.join(base_path, relative_path)}'
 
 
-def cookie_matches_url(domain: str, path: str, url: str | None) -> bool:
+def cookie_matches_url(domain: str, path: str, url: str | None, secure: bool = False) -> bool:
     """
-    Return whether a cookie with the given Domain and Path attributes is sent to `url`, following
-    the domain and path matching of RFC 6265.
+    Return whether a cookie with the given Domain, Path and Secure attributes is sent to `url`,
+    following the domain and path matching of RFC 6265.
     """
     if not url:
         return False
 
     parsed = urllib.parse.urlsplit(url)
+    if secure and parsed.scheme != 'https':
+        return False
+
     host = (parsed.hostname or '').lower()
     domain = domain.lower().lstrip('.')
     if host != domain and not host.endswith('.' + domain):
