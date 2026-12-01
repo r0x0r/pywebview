@@ -26,8 +26,8 @@ def get_cookies_test(window):
 
 def clear_cookies_test(window):
     assert len(window.get_cookies()) == 1
-    # GTK disables local storage in private mode
-    has_local_storage = window.evaluate_js("'localStorage' in window")
+    # GTK disables local storage in private mode. Older WebKitGTK versions set it to null.
+    has_local_storage = window.evaluate_js('!!window.localStorage')
     if has_local_storage:
         window.evaluate_js("localStorage.setItem('pywebview', 'kept')")
 
