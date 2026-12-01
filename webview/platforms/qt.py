@@ -95,7 +95,8 @@ _main_window_created.clear()
 _profiles_in_use = {}
 # Raw forms of all cookies seen on any profile. QtWebEngine reports an overwritten cookie as removed
 # without reporting it as added again, so BrowserView.cookies can miss cookies that still exist.
-# clear_cookies() deletes from this set instead, as deleting a missing cookie does nothing.
+# clear_cookies() deletes from this set instead, as deleting a missing cookie does nothing. Only
+# clear_data(), which clears all profiles, empties it.
 _seen_cookies = set()
 # Private mode windows share one off-the-record profile, so that they share cookies and cache.
 # The profile delivers cookie changes to every window, so the windows share the cookie list too.
@@ -967,8 +968,8 @@ class BrowserView(QMainWindow):
         raw_cookies = [
             raw for raw in list(_seen_cookies) if _cookie_matches_url(create_cookie(raw), url)
         ]
+        # The cookies stay in _seen_cookies, as another profile can hold the same cookie
         for raw in raw_cookies:
-            _seen_cookies.discard(raw)
             self.cookies.pop(raw, None)
 
         # The cookie store must only be used from the GUI thread
