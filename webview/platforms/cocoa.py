@@ -1103,7 +1103,7 @@ class BrowserView:
     def clear_cookies(self):
         def clear():
             self.datastore.removeDataOfTypes_modifiedSince_completionHandler_(
-                WebKit.WKWebsiteDataStore.allWebsiteDataTypes(),
+                Foundation.NSSet.setWithObject_(WebKit.WKWebsiteDataTypeCookies),
                 Foundation.NSDate.dateWithTimeIntervalSince1970_(0),
                 lambda: semaphore.release(),
             )

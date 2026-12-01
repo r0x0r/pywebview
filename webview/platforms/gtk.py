@@ -71,8 +71,55 @@ logger.debug(
 
 _app = None
 _app_actions = {}  # action_label: function
+# Windows share one web context per configuration, so that they share cookies, cache and storage.
+# WebKit does not support two contexts over the same storage directories.
+_web_contexts = {}
 
 cert = None
+
+
+def _get_web_context():
+    key = (_state['private_mode'], _state['storage_path'])
+    if key in _web_contexts:
+        return _web_contexts[key]
+
+    if _state['private_mode']:
+        web_context = webkit.WebContext.new_ephemeral()
+    elif _state['storage_path']:
+        storage_path = _state['storage_path']
+
+        # Create storage directory if it doesn't exist
+        if not os.path.exists(storage_path):
+            os.makedirs(storage_path)
+
+        # Create website data manager with storage directories
+        website_data_manager = webkit.WebsiteDataManager(
+            base_data_directory=storage_path,
+            base_cache_directory=os.path.join(storage_path, 'cache'),
+            local_storage_directory=os.path.join(storage_path, 'localstorage'),
+            indexeddb_directory=os.path.join(storage_path, 'indexeddb'),
+            websql_directory=os.path.join(storage_path, 'websql'),
+            hsts_cache_directory=os.path.join(storage_path, 'hsts'),
+            itp_directory=os.path.join(storage_path, 'itp'),
+            service_worker_registrations_directory=os.path.join(storage_path, 'serviceworkers'),
+            dom_cache_directory=os.path.join(storage_path, 'domcache'),
+        )
+        web_context = webkit.WebContext.new_with_website_data_manager(website_data_manager)
+    else:
+        web_context = webkit.WebContext.get_default()
+
+    if not _state['private_mode']:
+        script_name = pathlib.Path(sys.argv[0]).name
+        if script_name in ['python', 'python3', '-c', '']:
+            script_name = 'pywebview'
+        storage_path = _state['storage_path'] or os.path.expanduser(f'~/.cache/{script_name}/')
+
+        web_context.get_cookie_manager().set_persistent_storage(
+            os.path.join(storage_path, 'cookies'), webkit.CookiePersistentStorage.TEXT
+        )
+
+    _web_contexts[key] = web_context
+    return web_context
 
 
 class BrowserView:
@@ -178,43 +225,10 @@ class BrowserView:
 
         self.js_bridge = BrowserView.JSBridge(window)
 
-        if _state['private_mode']:
-            # Create ephemeral context for private mode
-            web_context = webkit.WebContext.new_ephemeral()
-        elif _state['storage_path']:
-            storage_path = _state['storage_path']
-
-            # Create storage directory if it doesn't exist
-            if not os.path.exists(storage_path):
-                os.makedirs(storage_path)
-
-            # Create website data manager with storage directories
-            self.website_data_manager = webkit.WebsiteDataManager(
-                base_data_directory=storage_path,
-                base_cache_directory=os.path.join(storage_path, 'cache'),
-                local_storage_directory=os.path.join(storage_path, 'localstorage'),
-                indexeddb_directory=os.path.join(storage_path, 'indexeddb'),
-                websql_directory=os.path.join(storage_path, 'websql'),
-                hsts_cache_directory=os.path.join(storage_path, 'hsts'),
-                itp_directory=os.path.join(storage_path, 'itp'),
-                service_worker_registrations_directory=os.path.join(storage_path, 'serviceworkers'),
-                dom_cache_directory=os.path.join(storage_path, 'domcache'),
-            )
-            web_context = webkit.WebContext.new_with_website_data_manager(self.website_data_manager)
-        else:
-            web_context = webkit.WebContext.get_default()
-
+        web_context = _get_web_context()
+        self.web_context = web_context
         self.cookie_manager = web_context.get_cookie_manager()
-
-        if not _state['private_mode']:
-            script_name = pathlib.Path(sys.argv[0]).name
-            if script_name in ['python', 'python3', '-c', '']:
-                script_name = 'pywebview'
-            storage_path = _state['storage_path'] or os.path.expanduser(f'~/.cache/{script_name}/')
-
-            self.cookie_manager.set_persistent_storage(
-                os.path.join(storage_path, 'cookies'), webkit.CookiePersistentStorage.TEXT
-            )
+        self._download_handler_id = None
 
         if cert:
             web_context.allow_tls_certificate_for_host(cert, '127.0.0.1')
@@ -240,7 +254,9 @@ class BrowserView:
             web_context.set_tls_errors_policy(webkit.TLSErrorsPolicy.IGNORE)
 
         if settings['ALLOW_DOWNLOADS']:
-            web_context.connect('download-started', self.on_download_started)
+            self._download_handler_id = web_context.connect(
+                'download-started', self.on_download_started
+            )
 
         webkit_settings = self.webview.get_settings().props
         user_agent = settings.get('user_agent') or _state['user_agent']
@@ -333,6 +349,11 @@ class BrowserView:
         self._is_closed = True
         for res in list(self.js_results.values()):
             res['semaphore'].release()
+
+        # The web context is shared and outlives the window
+        if self._download_handler_id is not None:
+            self.web_context.disconnect(self._download_handler_id)
+            self._download_handler_id = None
 
         self.window.destroy()
         del BrowserView.instances[self.uid]
@@ -464,6 +485,10 @@ class BrowserView:
             inject_pywebview(renderer, self.js_bridge.window, webview.get_uri())
 
     def on_download_started(self, session, download):
+        # The web context is shared between windows, so handle only downloads of this window
+        if download.get_web_view() != self.webview:
+            return
+
         download.connect('decide-destination', self.on_download_decide_destination)
         download.connect('failed', self.on_download_failed)
 
