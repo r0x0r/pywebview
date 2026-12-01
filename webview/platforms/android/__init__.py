@@ -776,18 +776,25 @@ def clear_cookies(_):
     if not names:
         return
 
-    host = urlparse(url).hostname
+    parsed_url = urlparse(url)
+    host = parsed_url.hostname
+    # Cookies named __Secure- or __Host- can only be overwritten by a Secure cookie
+    secure = '; Secure' if parsed_url.scheme == 'https' else ''
+    # Without a Path attribute, a cookie gets the directory of the page as its path
+    attributes = ['']
+    for path in sorted({'/', parsed_url.path or '/'}):
+        attributes += [f'; Path={path}', f'; Path={path}; Domain={host}']
 
     @run_on_ui_thread
     def _expire_cookies():
         # CookieManager cannot delete the cookies of one website, so overwrite them with expired
-        # cookies. This misses cookies set for a parent domain or for a path other than / and
-        # the page's own path.
+        # cookies. This misses cookies set for a parent domain or for a path other than /, the
+        # directory of the page and the page's own path.
         try:
             cookie_manager = CookieManager.getInstance()
             for name in names:
-                for attributes in ('', '; Path=/', f'; Path=/; Domain={host}'):
-                    cookie_manager.setCookie(url, f'{name}=; Max-Age=0{attributes}')
+                for attribute in attributes:
+                    cookie_manager.setCookie(url, f'{name}=; Max-Age=0{attribute}{secure}')
             cookie_manager.flush()
         except Exception:
             logger.exception('Error clearing cookies')

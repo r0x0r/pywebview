@@ -720,7 +720,7 @@ window.clear_cookies()
 
 Remove the cookies of the current website, including `HttpOnly` ones. These are the cookies that [window.get_cookies()](#window-get-cookies) returns: the cookies sent to the URL of the current page. Cookies of other websites are kept. To remove the cookies of all websites, use [webview.clear_data(WebsiteData.COOKIES)](#webview-clear-data).
 
-On Android, `CookieManager` cannot remove the cookies of one website, so they are overwritten with expired cookies. This does not remove cookies that are set for a parent domain or for a path other than `/` and the path of the page.
+On Android, `CookieManager` cannot remove the cookies of one website, so they are overwritten with expired cookies. This does not remove cookies that are set for a parent domain or for a path other than `/`, the directory of the page and the path of the page.
 
 #### Example
 
