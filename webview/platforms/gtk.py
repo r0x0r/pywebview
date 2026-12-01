@@ -70,10 +70,55 @@ logger.debug(
 
 _app = None
 _app_actions = {}  # action_label: function
-# Private mode windows share one ephemeral context, so that they share cookies and cache
-_private_web_context = None
+# Windows share one web context per configuration, so that they share cookies, cache and storage.
+# WebKit does not support two contexts over the same storage directories.
+_web_contexts = {}
 
 cert = None
+
+
+def _get_web_context():
+    key = (_state['private_mode'], _state['storage_path'])
+    if key in _web_contexts:
+        return _web_contexts[key]
+
+    if _state['private_mode']:
+        web_context = webkit.WebContext.new_ephemeral()
+    elif _state['storage_path']:
+        storage_path = _state['storage_path']
+
+        # Create storage directory if it doesn't exist
+        if not os.path.exists(storage_path):
+            os.makedirs(storage_path)
+
+        # Create website data manager with storage directories
+        website_data_manager = webkit.WebsiteDataManager(
+            base_data_directory=storage_path,
+            base_cache_directory=os.path.join(storage_path, 'cache'),
+            local_storage_directory=os.path.join(storage_path, 'localstorage'),
+            indexeddb_directory=os.path.join(storage_path, 'indexeddb'),
+            websql_directory=os.path.join(storage_path, 'websql'),
+            hsts_cache_directory=os.path.join(storage_path, 'hsts'),
+            itp_directory=os.path.join(storage_path, 'itp'),
+            service_worker_registrations_directory=os.path.join(storage_path, 'serviceworkers'),
+            dom_cache_directory=os.path.join(storage_path, 'domcache'),
+        )
+        web_context = webkit.WebContext.new_with_website_data_manager(website_data_manager)
+    else:
+        web_context = webkit.WebContext.get_default()
+
+    if not _state['private_mode']:
+        script_name = pathlib.Path(sys.argv[0]).name
+        if script_name in ['python', 'python3', '-c', '']:
+            script_name = 'pywebview'
+        storage_path = _state['storage_path'] or os.path.expanduser(f'~/.cache/{script_name}/')
+
+        web_context.get_cookie_manager().set_persistent_storage(
+            os.path.join(storage_path, 'cookies'), webkit.CookiePersistentStorage.TEXT
+        )
+
+    _web_contexts[key] = web_context
+    return web_context
 
 
 class BrowserView:
@@ -179,45 +224,8 @@ class BrowserView:
 
         self.js_bridge = BrowserView.JSBridge(window)
 
-        if _state['private_mode']:
-            global _private_web_context
-            if _private_web_context is None:
-                _private_web_context = webkit.WebContext.new_ephemeral()
-            web_context = _private_web_context
-        elif _state['storage_path']:
-            storage_path = _state['storage_path']
-
-            # Create storage directory if it doesn't exist
-            if not os.path.exists(storage_path):
-                os.makedirs(storage_path)
-
-            # Create website data manager with storage directories
-            self.website_data_manager = webkit.WebsiteDataManager(
-                base_data_directory=storage_path,
-                base_cache_directory=os.path.join(storage_path, 'cache'),
-                local_storage_directory=os.path.join(storage_path, 'localstorage'),
-                indexeddb_directory=os.path.join(storage_path, 'indexeddb'),
-                websql_directory=os.path.join(storage_path, 'websql'),
-                hsts_cache_directory=os.path.join(storage_path, 'hsts'),
-                itp_directory=os.path.join(storage_path, 'itp'),
-                service_worker_registrations_directory=os.path.join(storage_path, 'serviceworkers'),
-                dom_cache_directory=os.path.join(storage_path, 'domcache'),
-            )
-            web_context = webkit.WebContext.new_with_website_data_manager(self.website_data_manager)
-        else:
-            web_context = webkit.WebContext.get_default()
-
+        web_context = _get_web_context()
         self.cookie_manager = web_context.get_cookie_manager()
-
-        if not _state['private_mode']:
-            script_name = pathlib.Path(sys.argv[0]).name
-            if script_name in ['python', 'python3', '-c', '']:
-                script_name = 'pywebview'
-            storage_path = _state['storage_path'] or os.path.expanduser(f'~/.cache/{script_name}/')
-
-            self.cookie_manager.set_persistent_storage(
-                os.path.join(storage_path, 'cookies'), webkit.CookiePersistentStorage.TEXT
-            )
 
         if cert:
             web_context.allow_tls_certificate_for_host(cert, '127.0.0.1')
