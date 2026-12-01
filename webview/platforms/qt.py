@@ -93,11 +93,12 @@ _main_window_created.clear()
 # last page that uses them until that page is deleted, because Python would otherwise free them
 # with their window.
 _profiles_in_use = {}
-# Raw forms of all cookies seen on any profile. QtWebEngine reports an overwritten cookie as removed
-# without reporting it as added again, so BrowserView.cookies can miss cookies that still exist.
-# clear_cookies() deletes from this set instead, as deleting a missing cookie does nothing. Only
-# clear_data(), which clears all profiles, empties it.
-_seen_cookies = set()
+# The raw form of the last version of every cookie seen, per profile and keyed by name, domain and
+# path. QtWebEngine reports an overwritten cookie as removed without reporting it as added again, so
+# BrowserView.cookies can miss cookies that still exist. clear_cookies() deletes from this history
+# instead, as deleting a missing cookie does nothing. Only clear_data(), which clears all profiles,
+# empties it.
+_seen_cookies = {}
 # Private mode windows share one off-the-record profile, so that they share cookies and cache.
 # The profile delivers cookie changes to every window, so the windows share the cookie list too.
 _private_profile = None
@@ -705,8 +706,9 @@ class BrowserView(QMainWindow):
 
     def on_cookie_added(self, cookie):
         raw = str(cookie.toRawForm(), 'utf-8')
+        key = (bytes(cookie.name()), cookie.domain(), cookie.path())
+        _seen_cookies.setdefault(self.profile, {})[key] = raw
         cookie = create_cookie(raw)
-        _seen_cookies.add(raw)
 
         if raw not in self.cookies:
             self.cookies[raw] = cookie
@@ -968,10 +970,10 @@ class BrowserView(QMainWindow):
 
     def clear_cookies(self):
         url = self.get_current_url()
-        raw_cookies = [
-            raw for raw in list(_seen_cookies) if _cookie_matches_url(create_cookie(raw), url)
-        ]
-        # The cookies stay in _seen_cookies, as another profile can hold the same cookie
+        # The last version of each cookie of this profile, so that the match uses its current
+        # attributes, such as Secure
+        history = list(_seen_cookies.get(self.profile, {}).values())
+        raw_cookies = [raw for raw in history if _cookie_matches_url(create_cookie(raw), url)]
         for raw in raw_cookies:
             self.cookies.pop(raw, None)
 
