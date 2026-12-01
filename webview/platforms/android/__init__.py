@@ -781,7 +781,7 @@ def clear_cookies(_):
     # Cookies named __Secure- or __Host- can only be overwritten by a Secure cookie
     secure = '; Secure' if parsed_url.scheme == 'https' else ''
     # Without a Path attribute, a cookie gets the directory of the page as its path
-    attributes = ['']
+    attributes = ['', f'; Domain={host}']
     for path in sorted({'/', parsed_url.path or '/'}):
         attributes += [f'; Path={path}', f'; Path={path}; Domain={host}']
 
