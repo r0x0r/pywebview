@@ -775,8 +775,7 @@ class BrowserView:
                 manager.delete_cookie(cookie, None, on_deleted, None)
 
         semaphore = Semaphore(0)
-        glib.idle_add(_clear_cookies)
-        _wait(semaphore)
+        _wait_for_clear(self, semaphore, lambda: glib.idle_add(_clear_cookies))
 
     def get_cookies(self):
         def _get_cookies():

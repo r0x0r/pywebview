@@ -2071,8 +2071,16 @@ def clear_cookies(uid: str):
         )
 
     semaphore = Semaphore(0)
-    i.clear_cookies(semaphore)
-    semaphore.acquire()
+    # The dispatcher can stop before the lookup completes if the window closes, so let the window
+    # release this caller when it closes, as it does for JS results
+    with i.browser._js_result_lock:
+        i.browser._js_result_semaphores.add(semaphore)
+    try:
+        i.clear_cookies(semaphore)
+        semaphore.acquire()
+    finally:
+        with i.browser._js_result_lock:
+            i.browser._js_result_semaphores.discard(semaphore)
 
 
 def clear_data(data):

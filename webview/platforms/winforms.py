@@ -453,9 +453,16 @@ class BrowserView:
             for instance in list(BrowserView.instances.values()):
                 instance.browser.raise_if_in_navigation_completed('clear_cookies')
             semaphore = Semaphore(0)
-
-            self.Invoke(Func[Type](_clear_cookies))
-            Chromium.wait(semaphore, self)
+            # Registered before the closed check, so that a window closing in between releases it.
+            # WebView2 may not complete the lookup if the window closes first.
+            self._pending_clears.add(semaphore)
+            try:
+                if self.closed.is_set():
+                    return
+                self.Invoke(Func[Type](_clear_cookies))
+                Chromium.wait(semaphore, self)
+            finally:
+                self._pending_clears.discard(semaphore)
 
         def clear_data(self, data):
             def _clear_data():
