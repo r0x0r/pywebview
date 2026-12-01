@@ -1865,6 +1865,46 @@ def clear_cookies(uid):
         i.clear_cookies()
 
 
+def clear_data(data):
+    WebsiteData = webview.WebsiteData
+    type_names = []
+    if data & WebsiteData.COOKIES:
+        type_names += ['WKWebsiteDataTypeCookies']
+    if data & WebsiteData.CACHE:
+        type_names += [
+            'WKWebsiteDataTypeDiskCache',
+            'WKWebsiteDataTypeMemoryCache',
+            'WKWebsiteDataTypeOfflineWebApplicationCache',
+        ]
+    if data & WebsiteData.STORAGE:
+        type_names += [
+            'WKWebsiteDataTypeLocalStorage',
+            'WKWebsiteDataTypeSessionStorage',
+            'WKWebsiteDataTypeIndexedDBDatabases',
+            'WKWebsiteDataTypeWebSQLDatabases',
+            'WKWebsiteDataTypeFetchCache',
+            'WKWebsiteDataTypeServiceWorkerRegistrations',
+            'WKWebsiteDataTypeFileSystem',
+        ]
+    # Newer data types are missing on older macOS versions
+    data_types = Foundation.NSSet.setWithArray_(
+        [getattr(WebKit, name) for name in type_names if hasattr(WebKit, name)]
+    )
+
+    def clear():
+        # All windows use the default data store
+        datastore = WebKit.WKWebsiteDataStore.defaultDataStore()
+        datastore.removeDataOfTypes_modifiedSince_completionHandler_(
+            data_types,
+            Foundation.NSDate.dateWithTimeIntervalSince1970_(0),
+            lambda: semaphore.release(),
+        )
+
+    semaphore = Semaphore(0)
+    AppHelper.callAfter(clear)
+    _wait(semaphore)
+
+
 def get_cookies(uid):
     i = BrowserView.instances.get(uid)
     if i:

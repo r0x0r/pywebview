@@ -25,7 +25,7 @@ from uuid import uuid4
 import webview.http as http
 import webview.instance as instance
 from webview.errors import JavascriptException, SecurityException, WebViewException
-from webview.event import Event, EventContainer
+from webview.event import Event, EventContainer, in_blocking_handler
 from webview.guilib import GUIType, initialize
 from webview.localization import original_localization
 from webview.menu import Menu
@@ -47,6 +47,7 @@ from webview.window import Window
 __all__ = (
     # Stuff that's here
     'active_window',
+    'clear_data',
     'has_running_instance',
     'start',
     'create_window',
@@ -54,6 +55,7 @@ __all__ = (
     'renderer',
     'settings',
     'events',
+    'WebsiteData',
     # From event
     'Event',
     # from util    '
@@ -103,6 +105,20 @@ class FileDialog(enum.IntEnum):
     OPEN = 10
     FOLDER = 20
     SAVE = 30
+
+
+class WebsiteData(enum.Flag):
+    """
+    Kinds of website data that `clear_data()` removes. Combine them with `|`.
+    """
+
+    COOKIES = enum.auto()
+    """Cookies, including HttpOnly cookies."""
+    CACHE = enum.auto()
+    """The HTTP cache in memory and on disk."""
+    STORAGE = enum.auto()
+    """Local storage, session storage, IndexedDB, Cache Storage and service workers."""
+    ALL = COOKIES | CACHE | STORAGE
 
 
 settings = ImmutableDict(
@@ -602,6 +618,33 @@ def active_window() -> Window | None:
     if guilib:
         return guilib.get_active_window()
     return None
+
+
+def clear_data(data: WebsiteData = WebsiteData.ALL) -> None:
+    """
+    Remove website data from the web engine. Windows share their website data, so the data is
+    removed for all windows. Call it after `webview.start()` while a window is open. It returns
+    once the data is removed. Qt cannot remove web storage, so `WebsiteData.STORAGE` is ignored
+    there with a warning.
+
+    :param data: the kinds of data to remove, as `WebsiteData` flags. Removes all kinds by default.
+    """
+    if not isinstance(data, WebsiteData):
+        raise TypeError(f'data must be a WebsiteData value, not {type(data).__name__}')
+
+    if guilib is None or not windows:
+        raise WebViewException('clear_data() requires a running GUI with an open window')
+
+    # The backends reach the data through a window's web view, which is ready once the window has
+    # loaded its first page. A later navigation does not need to finish.
+    loaded_once = windows[0]._loaded_once
+    if not loaded_once.is_set() and in_blocking_handler():
+        raise WebViewException('clear_data() cannot be called before the first page has loaded')
+    if not loaded_once.wait(20):
+        raise WebViewException('Main window failed to start')
+
+    if data:
+        guilib.clear_data(data)
 
 
 def has_running_instance() -> bool:

@@ -448,6 +448,14 @@ class BrowserView:
 
             self.Invoke(Func[Type](_clear_cookies))
 
+        def clear_data(self, data):
+            def _clear_data():
+                self.browser.clear_data(data, semaphore)
+
+            semaphore = Semaphore(0)
+            self.Invoke(Func[Type](_clear_data))
+            Chromium.wait(semaphore, self)
+
         def get_cookies(self):
             def _get_cookies():
                 self.browser.get_cookies(cookies, semaphore)
@@ -977,6 +985,13 @@ def clear_cookies(uid):
 
     if i:
         i.clear_cookies()
+
+
+def clear_data(data):
+    # All windows share one WebView2 profile
+    i = next(iter(BrowserView.instances.values()), None)
+    if i:
+        i.clear_data(data)
 
 
 def get_cookies(uid):

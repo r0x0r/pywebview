@@ -188,6 +188,7 @@ class BrowserView(QMainWindow):
     window_restore_trigger = QtCore.Signal()
     current_url_trigger = QtCore.Signal()
     clear_cookies_trigger = QtCore.Signal()
+    clear_data_trigger = QtCore.Signal(object, object)
     evaluate_js_trigger = QtCore.Signal(str, str)
     on_top_trigger = QtCore.Signal(bool)
 
@@ -597,6 +598,7 @@ class BrowserView(QMainWindow):
         self.window_restore_trigger.connect(self.on_window_restore)
         self.current_url_trigger.connect(self.on_current_url)
         self.clear_cookies_trigger.connect(self.on_clear_cookies)
+        self.clear_data_trigger.connect(self.on_clear_data)
         self.evaluate_js_trigger.connect(self.on_evaluate_js)
         self.set_title_trigger.connect(self.on_set_title)
         self.on_top_trigger.connect(self.on_set_on_top)
@@ -936,6 +938,29 @@ class BrowserView(QMainWindow):
     def on_clear_cookies(self):
         self.profile.cookieStore().deleteAllCookies()
 
+    def on_clear_data(self, data, semaphore):
+        WebsiteData = webview.WebsiteData
+        try:
+            # Windows have their own profile, except in private mode on Qt 6, where they share one
+            profiles = []
+            for i in BrowserView.instances.values():
+                if i.profile not in profiles:
+                    profiles.append(i.profile)
+
+            for profile in profiles:
+                if data & WebsiteData.COOKIES:
+                    profile.cookieStore().deleteAllCookies()
+                if data & WebsiteData.CACHE:
+                    profile.clearHttpCache()
+
+            if data & WebsiteData.COOKIES:
+                for i in BrowserView.instances.values():
+                    i.cookies.clear()
+        except Exception:
+            logger.exception('Failed to clear website data')
+        finally:
+            semaphore.release()
+
     def get_current_url(self):
         self.current_url_trigger.emit()
         _wait(self._current_url_semaphore)
@@ -1194,6 +1219,21 @@ def clear_cookies(uid):
     i = BrowserView.instances.get(uid)
     if i:
         i.clear_cookies()
+
+
+def clear_data(data):
+    if not is_webengine:
+        logger.warning('clear_data() is not supported with QtWebKit')
+        return
+
+    if data & webview.WebsiteData.STORAGE:
+        logger.warning('Qt cannot remove web storage. WebsiteData.STORAGE is ignored.')
+
+    i = next(iter(BrowserView.instances.values()), None)
+    if i:
+        semaphore = Semaphore(0)
+        i.clear_data_trigger.emit(data, semaphore)
+        _wait(semaphore)
 
 
 def get_cookies(uid):

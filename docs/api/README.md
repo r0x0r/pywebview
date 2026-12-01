@@ -9,6 +9,33 @@ webview.active_window()
 
 Get an instance of the currently active window
 
+## webview.clear_data
+
+``` python
+webview.clear_data(data=WebsiteData.ALL)
+```
+
+Remove website data from the web engine. Windows share their website data, so the data is removed for all windows. `data` selects the kinds of data to remove. It takes values of the `webview.WebsiteData` enum, which you can combine with `|`:
+
+* `WebsiteData.COOKIES` - cookies, including `HttpOnly` cookies.
+* `WebsiteData.CACHE` - the HTTP cache in memory and on disk.
+* `WebsiteData.STORAGE` - local storage, session storage, IndexedDB, Cache Storage and service workers.
+* `WebsiteData.ALL` - all of the above. This is the default.
+
+Call it after `webview.start()` while a window is open, for example in the function passed to `webview.start()` or in a menu action. It waits until the first window has loaded its first page, and returns once the data is removed. A page that is already open can keep data that it has already read, such as local storage values. Reload the page to use the new state.
+
+``` python
+from webview import WebsiteData
+
+webview.clear_data(WebsiteData.CACHE | WebsiteData.COOKIES)
+```
+
+Qt cannot remove web storage, so `WebsiteData.STORAGE` is ignored there with a warning. On Android, the cache is shared by all WebViews of the application.
+
+#### Examples
+
+* [Clear data](/examples/clear_data.html)
+
 ## webview.has_running_instance
 
 ``` python

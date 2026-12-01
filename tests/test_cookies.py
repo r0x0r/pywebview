@@ -34,3 +34,32 @@ def clear_cookies_test(window):
     window.clear_cookies()
     cookies = window.get_cookies()
     assert len(cookies) == 0
+
+
+def test_clear_data(window):
+    run_test(webview, window, clear_data_test)
+
+
+def clear_data_test(window):
+    WebsiteData = webview.WebsiteData
+    assert len(window.get_cookies()) == 1
+    # GTK disables local storage in private mode. Older WebKitGTK versions set it to null.
+    has_local_storage = window.evaluate_js('!!window.localStorage')
+    if has_local_storage:
+        window.evaluate_js("localStorage.setItem('pywebview', 'kept')")
+
+    webview.clear_data(WebsiteData.COOKIES)
+    assert len(window.get_cookies()) == 0
+    assert window.evaluate_js('document.cookie') == ''
+    if has_local_storage:
+        assert window.evaluate_js("localStorage.getItem('pywebview')") == 'kept'
+
+    webview.clear_data(WebsiteData.CACHE)
+
+    # Qt cannot remove web storage
+    if has_local_storage and webview.renderer != 'qtwebengine':
+        webview.clear_data(WebsiteData.STORAGE)
+        # Reload, so that the page does not keep storage it had loaded before
+        window.load_url(window.get_current_url())
+        window.events.loaded.wait(10)
+        assert window.evaluate_js("localStorage.getItem('pywebview')") is None

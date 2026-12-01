@@ -7,6 +7,7 @@ from threading import Semaphore, Thread, current_thread, main_thread
 from typing import Any
 from uuid import uuid1
 
+import webview
 from webview import FileDialog, _state, settings, windows
 from webview.dom import _dnd_state
 from webview.menu import Menu, MenuAction, MenuSeparator
@@ -981,6 +982,59 @@ def clear_cookies(uid):
     i = BrowserView.instances.get(uid)
     if i:
         i.clear_cookies()
+
+
+def clear_data(data):
+    WebsiteData = webview.WebsiteData
+    type_names = []
+    if data & WebsiteData.COOKIES:
+        type_names += ['COOKIES']
+    if data & WebsiteData.CACHE:
+        type_names += ['MEMORY_CACHE', 'DISK_CACHE', 'OFFLINE_APPLICATION_CACHE']
+    if data & WebsiteData.STORAGE:
+        type_names += [
+            'LOCAL_STORAGE',
+            'SESSION_STORAGE',
+            'INDEXEDDB_DATABASES',
+            'WEBSQL_DATABASES',
+            'DOM_CACHE',
+            'SERVICE_WORKER_REGISTRATIONS',
+        ]
+    data_types = webkit.WebsiteDataTypes(0)
+    # Newer data types are missing in older WebKitGTK versions
+    for name in type_names:
+        data_types |= getattr(webkit.WebsiteDataTypes, name, 0)
+
+    def _clear():
+        # Windows share a website data manager, except with storage_path, where each window has
+        # its own over the same directories
+        managers = []
+        for i in list(BrowserView.instances.values()):
+            manager = i.webview.get_website_data_manager()
+            if manager not in managers:
+                managers.append(manager)
+
+        pending = len(managers)
+        if not pending:
+            semaphore.release()
+
+        def on_cleared(manager, result):
+            nonlocal pending
+            try:
+                manager.clear_finish(result)
+            except Exception:
+                logger.exception('Failed to clear website data')
+
+            pending -= 1
+            if pending == 0:
+                semaphore.release()
+
+        for manager in managers:
+            manager.clear(data_types, 0, None, on_cleared)
+
+    semaphore = Semaphore(0)
+    glib.idle_add(_clear)
+    _wait(semaphore)
 
 
 def get_cookies(uid):

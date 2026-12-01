@@ -16,6 +16,7 @@ __all__ = [
     'PyJavascriptInterface',
     'PyWebChromeClient',
     'PyWebViewClient',
+    'WebStorage',
     'WebView',
 ]
 
@@ -29,5 +30,6 @@ from webview.platforms.android.jclass.webkit import (
     PyJavascriptInterface,
     PyWebChromeClient,
     PyWebViewClient,
+    WebStorage,
     WebView,
 )
