@@ -713,9 +713,37 @@ class BrowserView:
 
     def clear_cookies(self):
         def _clear_cookies():
-            self.cookie_manager.delete_all_cookies()
+            # The cookies that get_cookies() returns
+            self.cookie_manager.get_cookies(self.webview.get_uri(), None, on_cookies, None)
 
+        def on_cookies(manager, task, data):
+            try:
+                cookies = manager.get_cookies_finish(task)
+            except Exception:
+                logger.exception('Failed to get cookies')
+                cookies = []
+
+            pending = len(cookies)
+            if not pending:
+                semaphore.release()
+
+            def on_deleted(manager, task, data):
+                nonlocal pending
+                try:
+                    manager.delete_cookie_finish(task)
+                except Exception:
+                    logger.exception('Failed to delete cookie')
+
+                pending -= 1
+                if pending == 0:
+                    semaphore.release()
+
+            for cookie in cookies:
+                manager.delete_cookie(cookie, None, on_deleted, None)
+
+        semaphore = Semaphore(0)
         glib.idle_add(_clear_cookies)
+        _wait(semaphore)
 
     def get_cookies(self):
         def _get_cookies():

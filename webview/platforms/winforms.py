@@ -444,9 +444,13 @@ class BrowserView:
 
         def clear_cookies(self):
             def _clear_cookies():
-                self.browser.clear_cookies()
+                self.browser.clear_cookies(semaphore)
+
+            self.browser.raise_if_in_navigation_completed('clear_cookies')
+            semaphore = Semaphore(0)
 
             self.Invoke(Func[Type](_clear_cookies))
+            Chromium.wait(semaphore, self)
 
         def clear_data(self, data):
             def _clear_data():

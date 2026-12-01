@@ -694,7 +694,7 @@ def evaluate_js(js_code, _, parse_json=True):
     return js_result
 
 
-def clear_cookies(_):
+def _remove_all_cookies():
     def callback(_removed):
         lock.release()
 
@@ -726,7 +726,7 @@ def clear_cookies(_):
 def clear_data(data):
     WebsiteData = webview.WebsiteData
     if data & WebsiteData.COOKIES:
-        clear_cookies(None)
+        _remove_all_cookies()
 
     if not data & (WebsiteData.CACHE | WebsiteData.STORAGE):
         return
@@ -749,6 +749,49 @@ def clear_data(data):
 
     if not lock.acquire(timeout=5):
         logger.error('Timed out waiting for website data to be cleared')
+
+
+def clear_cookies(_):
+    if _is_ui_thread():
+        raise RuntimeError(
+            'clear_cookies() cannot be called from the UI thread on Android. '
+            'Call it from another thread.'
+        )
+
+    url = app.view.get_url()
+    app.view._cookies = []
+    if not url:
+        return
+
+    # The cookies that get_cookies() returns
+    names = [pair.split('=', 1)[0].strip() for pair in _get_cookie_string(url).split(';')]
+    names = [name for name in names if name]
+    if not names:
+        return
+
+    host = urlparse(url).hostname
+
+    @run_on_ui_thread
+    def _expire_cookies():
+        # CookieManager cannot delete the cookies of one website, so overwrite them with expired
+        # cookies. This misses cookies set for a parent domain or for a path other than / and
+        # the page's own path.
+        try:
+            cookie_manager = CookieManager.getInstance()
+            for name in names:
+                for attributes in ('', '; Path=/', f'; Path=/; Domain={host}'):
+                    cookie_manager.setCookie(url, f'{name}=; Max-Age=0{attributes}')
+            cookie_manager.flush()
+        except Exception:
+            logger.exception('Error clearing cookies')
+        finally:
+            lock.release()
+
+    lock = Semaphore(0)
+    _expire_cookies()
+
+    if not lock.acquire(timeout=5):
+        logger.error('Timed out waiting for cookies to be cleared')
 
 
 def _get_cookie_string(url):

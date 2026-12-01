@@ -514,8 +514,40 @@ class WinUI3EdgeChrome(WebView2Core):
         for semaphore in semaphores:
             semaphore.release()
 
-    def clear_cookies(self):
-        self.webview.core_webview2.cookie_manager.delete_all_cookies()
+    def clear_cookies(self, semaphore: Semaphore):
+        def _delete_cookies(_cookies: Sequence[CoreWebView2Cookie]):
+            # cookies must be accessed in the main thread
+            try:
+                for c in _cookies:
+                    self.webview.core_webview2.cookie_manager.delete_cookie(c)
+            except Exception:
+                logger.exception('Failed to clear cookies')
+            finally:
+                semaphore.release()
+
+        try:
+            # The cookies that get_cookies() returns
+            op = self.webview.core_webview2.cookie_manager.get_cookies_async(self.url or '')
+        except Exception:
+            logger.exception('Error requesting cookies')
+            semaphore.release()
+            return
+
+        def on_op_completed(op: IAsyncOperation[Sequence[CoreWebView2Cookie]], status: AsyncStatus):
+            try:
+                if status != AsyncStatus.COMPLETED:
+                    logger.error('Error getting cookies: %s', status)
+                    semaphore.release()
+                    return
+
+                _cookies = op.get_results()
+                if not _enqueue(self.webview.dispatcher_queue, lambda: _delete_cookies(_cookies)):
+                    semaphore.release()
+            except Exception:
+                logger.exception('Error in cookie completion handler')
+                semaphore.release()
+
+        op.completed = on_op_completed
 
     def clear_data(self, data, semaphore: Semaphore):
         WebsiteData = webview.WebsiteData
@@ -1355,8 +1387,8 @@ class BrowserView:
             self.window.title = title
 
         @invoke_on_ui_thread
-        def clear_cookies(self):
-            self.browser.clear_cookies()
+        def clear_cookies(self, semaphore: Semaphore):
+            self.browser.clear_cookies(semaphore)
 
         @invoke_on_ui_thread
         def clear_data(self, data, semaphore: Semaphore):
@@ -2014,8 +2046,19 @@ def create_file_dialog(
 
 def clear_cookies(uid: str):
     i = BrowserView.instances.get(uid)
-    if i:
-        i.clear_cookies()
+    if not i:
+        return
+
+    if i.window.dispatcher_queue.has_thread_access:
+        # As in get_cookies(), the cookies are delivered on this dispatcher, which waiting here
+        # would block
+        raise RuntimeError(
+            'clear_cookies() cannot be awaited synchronously from a native UI-thread callback'
+        )
+
+    semaphore = Semaphore(0)
+    i.clear_cookies(semaphore)
+    semaphore.acquire()
 
 
 def clear_data(data):

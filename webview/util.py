@@ -346,6 +346,27 @@ def base_uri(relative_path: str = '') -> str:
     return f'file://{os.path.join(base_path, relative_path)}'
 
 
+def cookie_matches_url(domain: str, path: str, url: str | None) -> bool:
+    """
+    Return whether a cookie with the given Domain and Path attributes is sent to `url`, following
+    the domain and path matching of RFC 6265.
+    """
+    if not url:
+        return False
+
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or '').lower()
+    domain = domain.lower().lstrip('.')
+    if host != domain and not host.endswith('.' + domain):
+        return False
+
+    path = path or '/'
+    url_path = parsed.path or '/'
+    return url_path == path or (
+        url_path.startswith(path) and (path.endswith('/') or url_path[len(path)] == '/')
+    )
+
+
 def create_cookie(input_: dict[Any, Any] | str) -> SimpleCookie:
     if isinstance(input_, dict):
         cookie = SimpleCookie()

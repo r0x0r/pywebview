@@ -77,3 +77,27 @@ def clear_data_test(window):
         window.load_url(window.get_current_url())
         window.events.loaded.wait(10)
         assert window.evaluate_js("localStorage.getItem('pywebview')") is None
+
+
+def test_clear_cookies_of_current_website(window):
+    run_test(webview, window, clear_cookies_of_current_website_test, start_args=COOKIE_START_ARGS)
+
+
+def clear_cookies_of_current_website_test(window):
+    url = window.get_current_url()
+    # localhost and 127.0.0.1 are different cookie hosts
+    other_url = url.replace('127.0.0.1', 'localhost', 1)
+    assert other_url != url
+
+    window.load_url(other_url)
+    window.events.loaded.wait(10)
+    window.evaluate_js("document.cookie = 'other=1; path=/'")
+    window.load_url(url)
+    window.events.loaded.wait(10)
+
+    window.clear_cookies()
+    assert len(window.get_cookies()) == 0
+
+    window.load_url(other_url)
+    window.events.loaded.wait(10)
+    assert 'other=1' in window.evaluate_js('document.cookie')

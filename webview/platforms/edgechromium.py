@@ -148,8 +148,21 @@ class WinFormsEdgeChrome(WebView2Core):
 
         return result
 
-    def clear_cookies(self):
-        self.webview.CoreWebView2.CookieManager.DeleteAllCookies()
+    def clear_cookies(self, semaphore):
+        def _callback(task):
+            # Runs on the UI thread, where cookies must be accessed
+            try:
+                for c in task.Result:
+                    self.webview.CoreWebView2.CookieManager.DeleteCookie(c)
+            except Exception:
+                logger.exception('Failed to clear cookies')
+            finally:
+                semaphore.release()
+
+        # The cookies that get_cookies() returns
+        self.webview.CoreWebView2.CookieManager.GetCookiesAsync(self.url).ContinueWith(
+            Action[Task[List[CoreWebView2Cookie]]](_callback), self.syncContextTaskScheduler
+        )
 
     def clear_data(self, data, semaphore):
         WebsiteData = webview.WebsiteData

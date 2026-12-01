@@ -369,12 +369,14 @@ class Window:
         self._title = title
         self.gui.set_title(title, self.uid)
 
-    @_loaded_call
-    def clear_cookies(self):
+    @_api_call('loaded', needs_page=True)
+    def clear_cookies(self) -> None:
         """
-        Clear all the cookies
+        Remove the cookies of the current website, which get_cookies() returns, including HttpOnly
+        cookies. To remove the cookies of all websites, use
+        webview.clear_data(WebsiteData.COOKIES).
         """
-        return self.gui.clear_cookies(self.uid)
+        self.gui.clear_cookies(self.uid)
 
     @_protected
     @_api_call('loaded', needs_page=True)

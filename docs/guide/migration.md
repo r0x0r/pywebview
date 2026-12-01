@@ -213,6 +213,7 @@ These changes are not about security, but they can also break applications that 
 - **The CEF renderer is removed.** The `cef` extra is gone. `gui='cef'` logs a warning and uses the default renderer, EdgeChromium. `cefpython3` could not be loaded on any Python version that _pywebview_ 7 supports.
 - **`webview.screens` is a plain list.** Each access of `webview.screens` queries the displays and returns a new list. A list you keep in a variable no longer updates when displays change; read `webview.screens` again instead. It is also no longer exported by `from webview import *`; use `webview.screens`.
 - **`http_port` in use raises `OSError`.** A port passed with `webview.start(http_port=...)` that is already in use raises `OSError` instead of failing silently.
+- **`window.clear_cookies()` removes only the cookies of the current website.** Previously it removed the cookies of all websites. An application that removes cookies to log the user out may also need to remove the cookies of other sites, such as a single sign-on provider. Use `webview.clear_data(WebsiteData.COOKIES)` to remove all cookies.
 - **`Window` properties raise `WebViewException`.** `window.width`, `height`, `x`, `y` and `title` raise `WebViewException` instead of `AttributeError` when the window is not ready.
 - **Deprecated names are removed.** Replace them as follows:
   - `webview.OPEN_DIALOG`, `webview.FOLDER_DIALOG` and `webview.SAVE_DIALOG` → `webview.FileDialog.OPEN`, `webview.FileDialog.FOLDER` and `webview.FileDialog.SAVE`

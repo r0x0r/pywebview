@@ -25,6 +25,7 @@ from webview.models import Request, Response
 from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
+    cookie_matches_url,
     create_cookie,
     environ_append,
     fire_quitting,
@@ -39,7 +40,7 @@ from webview.util import (
 from webview.window import FixPoint, Window
 
 try:
-    from qtpy.QtNetwork import QSslCertificate, QSslConfiguration
+    from qtpy.QtNetwork import QNetworkCookie, QSslCertificate, QSslConfiguration
     from qtpy.QtWebChannel import QWebChannel
     from qtpy.QtWebEngineCore import QWebEngineUrlRequestInterceptor
     from qtpy.QtWebEngineWidgets import QWebEnginePage as QWebPage
@@ -49,7 +50,7 @@ try:
     renderer = 'qtwebengine'
     is_webengine = True
 except ImportError:
-    from PyQt5.QtNetwork import QSslCertificate, QSslConfiguration
+    from PyQt5.QtNetwork import QNetworkCookie, QSslCertificate, QSslConfiguration
     from PyQt5.QtWebKitWidgets import QWebPage, QWebView
 
     is_webengine = False
@@ -92,6 +93,10 @@ _main_window_created.clear()
 # last page that uses them until that page is deleted, because Python would otherwise free them
 # with their window.
 _profiles_in_use = {}
+# Raw forms of all cookies seen on any profile. QtWebEngine reports an overwritten cookie as removed
+# without reporting it as added again, so BrowserView.cookies can miss cookies that still exist.
+# clear_cookies() deletes from this set instead, as deleting a missing cookie does nothing.
+_seen_cookies = set()
 
 # suppress invalid style override error message on some Linux distros
 os.environ['QT_STYLE_OVERRIDE'] = ''
@@ -187,7 +192,7 @@ class BrowserView(QMainWindow):
     window_minimize_trigger = QtCore.Signal()
     window_restore_trigger = QtCore.Signal()
     current_url_trigger = QtCore.Signal()
-    clear_cookies_trigger = QtCore.Signal()
+    clear_cookies_trigger = QtCore.Signal(object, str)
     clear_data_trigger = QtCore.Signal(object, object)
     evaluate_js_trigger = QtCore.Signal(str, str)
     on_top_trigger = QtCore.Signal(bool)
@@ -682,6 +687,7 @@ class BrowserView(QMainWindow):
     def on_cookie_added(self, cookie):
         raw = str(cookie.toRawForm(), 'utf-8')
         cookie = create_cookie(raw)
+        _seen_cookies.add(raw)
 
         if raw not in self.cookies:
             self.cookies[raw] = cookie
@@ -928,15 +934,28 @@ class BrowserView(QMainWindow):
         self.set_title_trigger.emit(title)
 
     def get_cookies(self):
-        return list(self.cookies.values())
+        url = self.get_current_url()
+        return [
+            cookie for cookie in list(self.cookies.values()) if _cookie_matches_url(cookie, url)
+        ]
 
     def clear_cookies(self):
-        self.cookies = {}
-        # The cookie store must only be used from the GUI thread
-        self.clear_cookies_trigger.emit()
+        url = self.get_current_url()
+        raw_cookies = [
+            raw for raw in list(_seen_cookies) if _cookie_matches_url(create_cookie(raw), url)
+        ]
+        for raw in raw_cookies:
+            _seen_cookies.discard(raw)
+            self.cookies.pop(raw, None)
 
-    def on_clear_cookies(self):
-        self.profile.cookieStore().deleteAllCookies()
+        # The cookie store must only be used from the GUI thread
+        self.clear_cookies_trigger.emit(raw_cookies, url or '')
+
+    def on_clear_cookies(self, raw_cookies, url):
+        cookie_store = self.profile.cookieStore()
+        for raw in raw_cookies:
+            for cookie in QNetworkCookie.parseCookies(raw.encode('utf-8')):
+                cookie_store.deleteCookie(cookie, QtCore.QUrl(url))
 
     def on_clear_data(self, data, semaphore):
         WebsiteData = webview.WebsiteData
@@ -954,6 +973,7 @@ class BrowserView(QMainWindow):
                     profile.clearHttpCache()
 
             if data & WebsiteData.COOKIES:
+                _seen_cookies.clear()
                 for i in BrowserView.instances.values():
                     i.cookies.clear()
         except Exception:
@@ -1141,6 +1161,12 @@ def setup_app():
             f'--remote-debugging-port={settings["REMOTE_DEBUGGING_PORT"]}',
         )
     _app = QApplication.instance() or QApplication(sys.argv)
+
+
+def _cookie_matches_url(cookie, url):
+    return any(
+        cookie_matches_url(morsel['domain'], morsel['path'], url) for morsel in cookie.values()
+    )
 
 
 def _release_unused_profiles():

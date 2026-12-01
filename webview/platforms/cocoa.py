@@ -27,6 +27,7 @@ from webview.models import Request, Response
 from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
+    cookie_matches_url,
     create_cookie,
     fire_quitting,
     has_local_tls_cert,
@@ -1100,24 +1101,36 @@ class BrowserView:
 
         self.window.setFrameOrigin_(window_frame.origin)
 
+    def _is_current_website_cookie(self, cookie):
+        return not self.url or cookie_matches_url(cookie.domain(), cookie.path(), self.url)
+
     def clear_cookies(self):
-        def clear():
-            self.datastore.removeDataOfTypes_modifiedSince_completionHandler_(
-                WebKit.WKWebsiteDataStore.allWebsiteDataTypes(),
-                Foundation.NSDate.dateWithTimeIntervalSince1970_(0),
-                lambda: semaphore.release(),
-            )
+        def handler(cookies):
+            # The cookies that get_cookies() returns
+            matching = [c for c in cookies if self._is_current_website_cookie(c)]
+            pending = len(matching)
+            if not pending:
+                semaphore.release()
+
+            def on_deleted():
+                nonlocal pending
+                pending -= 1
+                if pending == 0:
+                    semaphore.release()
+
+            for cookie in matching:
+                cookie_store.deleteCookie_completionHandler_(cookie, on_deleted)
 
         # Wait for the removal, so that a following get_cookies() does not see the old cookies
+        cookie_store = self.datastore.httpCookieStore()
         semaphore = Semaphore(0)
-        AppHelper.callAfter(clear)
+        AppHelper.callAfter(cookie_store.getAllCookies_, handler)
         self._wait(semaphore)
 
     def get_cookies(self):
         def handler(cookies):
             for c in cookies:
-                domain = c.domain()[1:] if c.domain().startswith('.') else c.domain()
-                if self.url and domain not in self.url:
+                if not self._is_current_website_cookie(c):
                     continue
 
                 data = {
