@@ -2074,8 +2074,16 @@ def clear_data(data):
         )
 
     semaphore = Semaphore(0)
-    i.clear_data(data, semaphore)
-    semaphore.acquire()
+    # WebView2 does not complete the clearing if the window closes first, so let the window
+    # release this caller when it closes, as it does for JS results
+    with i.browser._js_result_lock:
+        i.browser._js_result_semaphores.add(semaphore)
+    try:
+        i.clear_data(data, semaphore)
+        semaphore.acquire()
+    finally:
+        with i.browser._js_result_lock:
+            i.browser._js_result_semaphores.discard(semaphore)
 
 
 def get_cookies(uid: str):

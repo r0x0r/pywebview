@@ -724,6 +724,13 @@ def _remove_all_cookies():
 
 
 def clear_data(data):
+    if _is_ui_thread():
+        # The removal completes on the UI thread, which waiting here would block
+        raise RuntimeError(
+            'clear_data() cannot be called from the UI thread on Android. '
+            'Call it from another thread.'
+        )
+
     WebsiteData = webview.WebsiteData
     if data & WebsiteData.COOKIES:
         _remove_all_cookies()

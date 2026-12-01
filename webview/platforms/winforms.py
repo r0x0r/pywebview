@@ -234,6 +234,7 @@ class BrowserView:
                     windll.user32.DestroyIcon(icon_handle)
 
             self.closed = window.events.closed
+            self._pending_clears = set()
             self.shown = window.events.shown
             self.loaded = window.events.loaded
             self.url = window.real_url
@@ -370,9 +371,11 @@ class BrowserView:
                 self.browser.clear_user_data(process_id)
                 WinForms.Application.Exit()
 
-            # stop waiting for any pending JS results
+            # stop waiting for any pending JS results and data clearing
             for res in list(self.browser.js_results.values()):
                 res['semaphore'].release()
+            for semaphore in list(self._pending_clears):
+                semaphore.release()
 
             core_webview = self.browser.webview.CoreWebView2
             process_id = int(core_webview.BrowserProcessId) if core_webview else 0
@@ -457,8 +460,16 @@ class BrowserView:
                 self.browser.clear_data(data, semaphore)
 
             semaphore = Semaphore(0)
-            self.Invoke(Func[Type](_clear_data))
-            Chromium.wait(semaphore, self)
+            # WebView2 does not complete the clearing if the window closes first
+            self._pending_clears.add(semaphore)
+            try:
+                self.Invoke(Func[Type](_clear_data))
+                Chromium.wait(semaphore, self)
+            finally:
+                self._pending_clears.discard(semaphore)
+
+            if self.closed.is_set():
+                logger.warning('The window closed before website data was cleared')
 
         def get_cookies(self):
             def _get_cookies():
@@ -992,6 +1003,10 @@ def clear_cookies(uid):
 
 
 def clear_data(data):
+    # A before_load handler of any window may be running inside NavigationCompleted
+    for instance in list(BrowserView.instances.values()):
+        instance.browser.raise_if_in_navigation_completed('clear_data')
+
     # All windows share one WebView2 profile
     i = next(iter(BrowserView.instances.values()), None)
     if i:
