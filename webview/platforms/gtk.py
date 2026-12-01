@@ -225,7 +225,9 @@ class BrowserView:
         self.js_bridge = BrowserView.JSBridge(window)
 
         web_context = _get_web_context()
+        self.web_context = web_context
         self.cookie_manager = web_context.get_cookie_manager()
+        self._download_handler_id = None
 
         if cert:
             web_context.allow_tls_certificate_for_host(cert, '127.0.0.1')
@@ -251,7 +253,9 @@ class BrowserView:
             web_context.set_tls_errors_policy(webkit.TLSErrorsPolicy.IGNORE)
 
         if settings['ALLOW_DOWNLOADS']:
-            web_context.connect('download-started', self.on_download_started)
+            self._download_handler_id = web_context.connect(
+                'download-started', self.on_download_started
+            )
 
         webkit_settings = self.webview.get_settings().props
         user_agent = settings.get('user_agent') or _state['user_agent']
@@ -344,6 +348,11 @@ class BrowserView:
         self._is_closed = True
         for res in list(self.js_results.values()):
             res['semaphore'].release()
+
+        # The web context is shared and outlives the window
+        if self._download_handler_id is not None:
+            self.web_context.disconnect(self._download_handler_id)
+            self._download_handler_id = None
 
         self.window.destroy()
         del BrowserView.instances[self.uid]
