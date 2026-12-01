@@ -250,8 +250,13 @@ class BrowserView:
         self.webview.connect('drag-data-received', self.on_drag_data)
         self.webview.connect('resource-load-started', self.on_request)
 
-        if settings['IGNORE_SSL_ERRORS']:
-            web_context.set_tls_errors_policy(webkit.TLSErrorsPolicy.IGNORE)
+        # Set the policy either way, as the web context can be reused from an earlier run with
+        # another setting
+        web_context.set_tls_errors_policy(
+            webkit.TLSErrorsPolicy.IGNORE
+            if settings['IGNORE_SSL_ERRORS']
+            else webkit.TLSErrorsPolicy.FAIL
+        )
 
         if settings['ALLOW_DOWNLOADS']:
             self._download_handler_id = web_context.connect(
