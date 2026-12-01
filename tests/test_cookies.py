@@ -1,5 +1,3 @@
-import os
-
 import pytest
 
 import webview
@@ -16,10 +14,6 @@ def test_get_cookies(window):
     run_test(webview, window, get_cookies_test)
 
 
-@pytest.mark.skipif(
-    os.environ.get('PYWEBVIEW_GUI') in ['qt', 'cocoa'],
-    reason='This test crashes QT and fails on Cocoa',
-)
 def test_clear_cookies(window):
     run_test(webview, window, clear_cookies_test)
 
@@ -31,6 +25,16 @@ def get_cookies_test(window):
 
 
 def clear_cookies_test(window):
+    assert len(window.get_cookies()) == 1
+    # GTK disables local storage in private mode
+    has_local_storage = window.evaluate_js("'localStorage' in window")
+    if has_local_storage:
+        window.evaluate_js("localStorage.setItem('pywebview', 'kept')")
+
     window.clear_cookies()
-    cookies = window.get_cookies()
-    assert len(cookies) == 0
+
+    assert len(window.get_cookies()) == 0
+    assert window.evaluate_js('document.cookie') == ''
+    if has_local_storage:
+        # clear_cookies() removes only cookies
+        assert window.evaluate_js("localStorage.getItem('pywebview')") == 'kept'
