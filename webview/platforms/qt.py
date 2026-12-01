@@ -97,6 +97,10 @@ _profiles_in_use = {}
 # without reporting it as added again, so BrowserView.cookies can miss cookies that still exist.
 # clear_cookies() deletes from this set instead, as deleting a missing cookie does nothing.
 _seen_cookies = set()
+# Private mode windows share one off-the-record profile, so that they share cookies and cache.
+# The profile delivers cookie changes to every window, so the windows share the cookie list too.
+_private_profile = None
+_private_cookies = {}
 
 # suppress invalid style override error message on some Linux distros
 os.environ['QT_STYLE_OVERRIDE'] = ''
@@ -541,7 +545,17 @@ class BrowserView(QMainWindow):
         if is_webengine:
             self.request_interceptor = BrowserView.RequestInterceptor(self.pywebview_window)
 
-            if _state['private_mode']:
+            # Before Qt 6, a request interceptor can only be set on the profile. A shared profile
+            # would then send the requests of all windows to the last window's interceptor.
+            page_interceptors = hasattr(QWebPage, 'setUrlRequestInterceptor')
+
+            if _state['private_mode'] and page_interceptors:
+                global _private_profile
+                if _private_profile is None:
+                    _private_profile = QWebEngineProfile()
+                self.profile = _private_profile
+                self.cookies = _private_cookies
+            elif _state['private_mode']:
                 self.profile = QWebEngineProfile()
             else:
                 self.profile = QWebEngineProfile('pywebview')
@@ -555,8 +569,11 @@ class BrowserView(QMainWindow):
             cookie_store.cookieAdded.connect(self.on_cookie_added)
             cookie_store.cookieRemoved.connect(self.on_cookie_removed)
 
-            self.profile.setUrlRequestInterceptor(self.request_interceptor)
             page = BrowserView.WebPage(self, profile=self.profile)
+            if page_interceptors:
+                page.setUrlRequestInterceptor(self.request_interceptor)
+            else:
+                self.profile.setUrlRequestInterceptor(self.request_interceptor)
             self.webview.setPage(page)
 
             # The navigation handler is the last page using the profile to be deleted. A Python
@@ -921,6 +938,10 @@ class BrowserView(QMainWindow):
             self.webview.show_inspector()
 
     def on_download_requested(self, download):
+        # The profile can be shared between windows, so handle only downloads of this window
+        if hasattr(download, 'page') and download.page() != self.webview.page():
+            return
+
         old_path = download.url().path()
         suffix = QtCore.QFileInfo(old_path).suffix()
         path, _ = QFileDialog.getSaveFileName(
@@ -934,6 +955,8 @@ class BrowserView(QMainWindow):
         self.set_title_trigger.emit(title)
 
     def get_cookies(self):
+        # The cookie list holds the cookies of all websites, and of all windows when they share
+        # a profile, so return only the cookies sent to the current page
         url = self.get_current_url()
         return [
             cookie for cookie in list(self.cookies.values()) if _cookie_matches_url(cookie, url)
