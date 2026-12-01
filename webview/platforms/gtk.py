@@ -70,6 +70,8 @@ logger.debug(
 
 _app = None
 _app_actions = {}  # action_label: function
+# Private mode windows share one ephemeral context, so that they share cookies and cache
+_private_web_context = None
 
 cert = None
 
@@ -178,8 +180,10 @@ class BrowserView:
         self.js_bridge = BrowserView.JSBridge(window)
 
         if _state['private_mode']:
-            # Create ephemeral context for private mode
-            web_context = webkit.WebContext.new_ephemeral()
+            global _private_web_context
+            if _private_web_context is None:
+                _private_web_context = webkit.WebContext.new_ephemeral()
+            web_context = _private_web_context
         elif _state['storage_path']:
             storage_path = _state['storage_path']
 
@@ -463,6 +467,10 @@ class BrowserView:
             inject_pywebview(renderer, self.js_bridge.window, webview.get_uri())
 
     def on_download_started(self, session, download):
+        # The web context is shared between windows, so handle only downloads of this window
+        if download.get_web_view() != self.webview:
+            return
+
         download.connect('decide-destination', self.on_download_decide_destination)
         download.connect('failed', self.on_download_failed)
 

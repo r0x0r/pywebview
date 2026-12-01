@@ -152,7 +152,7 @@ See the [multiple servers example](https://github.com/r0x0r/pywebview/blob/maste
 
 ## Keeping data between runs
 
-By default, _pywebview_ runs in private mode. Cookies, `localStorage` and other web storage are deleted when the application closes.
+By default, _pywebview_ runs in private mode. Cookies, `localStorage` and other web storage are deleted when the application closes. While the application runs, all its windows share them (on Qt, this requires Qt 6).
 
 To keep them, use `webview.start(private_mode=False)`. Web storage belongs to an origin, which includes the port. For this reason, the built-in server then uses a fixed port (`webview.settings['DEFAULT_HTTP_PORT']`) instead of a random one. If that port is in use, it falls back to a random port, and stored data is not available in that run. To choose the port yourself, use `webview.start(http_port=...)`.
 
