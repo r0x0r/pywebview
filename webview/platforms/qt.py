@@ -117,6 +117,10 @@ def _sigint_handler(signum, frame):
         _app.quit()
 
 
+# PyQt5 does not expose QEvent.Quit, so use its value in Qt
+_QUIT_EVENT = getattr(QtCore.QEvent, 'Quit', QtCore.QEvent.Type(20))
+
+
 class Application(QApplication):
     """
     Forward files and URLs opened through the OS (macOS Apple Events) to events.started, and handle
@@ -126,11 +130,7 @@ class Application(QApplication):
     """
 
     def event(self, event):
-        if (
-            event.type() == QtCore.QEvent.Quit
-            and event.spontaneous()
-            and len(BrowserView.instances) > 1
-        ):
+        if event.type() == _QUIT_EVENT and event.spontaneous() and len(BrowserView.instances) > 1:
             return self._quit(event)
 
         if event.type() == QtCore.QEvent.FileOpen:
