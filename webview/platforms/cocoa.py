@@ -1105,8 +1105,16 @@ class BrowserView:
         self.window.setFrameOrigin_(window_frame.origin)
 
     def _is_current_website_cookie(self, cookie):
-        return not self.url or cookie_matches_url(
-            cookie.domain(), cookie.path(), self.url, cookie.isSecure()
+        """
+        Return whether the cookie is sent to the page the window shows. Called on the main thread,
+        so that it reads the live URL, which a redirect or a navigation of the page can change.
+        """
+        url = self.webview.URL()
+        if url is None:
+            return False
+
+        return cookie_matches_url(
+            cookie.domain(), cookie.path(), str(url.absoluteString()), cookie.isSecure()
         )
 
     def clear_cookies(self):
