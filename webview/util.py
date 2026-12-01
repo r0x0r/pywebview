@@ -362,6 +362,11 @@ def cookie_matches_url(domain: str, path: str, url: str | None, secure: bool = F
     # A cookie set with a Domain attribute is stored with a leading dot and is sent to subdomains.
     # A host-only cookie is stored without one and is sent to its host only.
     host = (parsed.hostname or '').lower()
+    try:
+        # Cookie domains are stored in their ASCII (Punycode) form
+        host = host.encode('idna').decode('ascii')
+    except UnicodeError:
+        pass
     host_only = not domain.startswith('.')
     domain = domain.lower().lstrip('.')
     if host != domain and (host_only or not host.endswith('.' + domain)):
