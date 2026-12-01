@@ -154,6 +154,11 @@ class WinFormsEdgeChrome(WebView2Core):
         return result
 
     def clear_cookies(self, semaphore):
+        # WebView2 returns the cookies of all websites for an empty URL, as for inline HTML
+        if not self.url:
+            semaphore.release()
+            return
+
         def _callback(task):
             # Runs on the UI thread, where cookies must be accessed
             try:

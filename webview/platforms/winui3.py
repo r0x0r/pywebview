@@ -520,6 +520,11 @@ class WinUI3EdgeChrome(WebView2Core):
             semaphore.release()
 
     def clear_cookies(self, semaphore: Semaphore):
+        # WebView2 returns the cookies of all websites for an empty URL, as for inline HTML
+        if not self.url:
+            semaphore.release()
+            return
+
         def _delete_cookies(_cookies: Sequence[CoreWebView2Cookie]):
             # cookies must be accessed in the main thread
             try:
