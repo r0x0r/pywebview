@@ -147,6 +147,7 @@ class BrowserView:
         self.is_fullscreen = False
         self.js_results = {}
         self._is_closed = False
+        self._pending_clears = set()
 
         self.window = gtk.ApplicationWindow(title=window.title, application=_app)
         self.pywebview_window.native = self.window
@@ -354,6 +355,8 @@ class BrowserView:
         self._is_closed = True
         for res in list(self.js_results.values()):
             res['semaphore'].release()
+        for semaphore in list(self._pending_clears):
+            semaphore.release()
 
         # The web context is shared and outlives the window
         if self._download_handler_id is not None:
@@ -1042,6 +1045,22 @@ def clear_cookies(uid):
         i.clear_cookies()
 
 
+def _wait_for_clear(i, semaphore, start):
+    """
+    Run start() and wait for semaphore, giving up when the window i closes, which can stop the
+    event loop before the clearing completes.
+    """
+    # Registered before the closed check, so that a window closing in between releases it
+    i._pending_clears.add(semaphore)
+    try:
+        if i._is_closed:
+            return
+        start()
+        _wait(semaphore)
+    finally:
+        i._pending_clears.discard(semaphore)
+
+
 def clear_data(data):
     WebsiteData = webview.WebsiteData
     type_names = []
@@ -1090,9 +1109,12 @@ def clear_data(data):
         for manager in managers:
             manager.clear(data_types, 0, None, on_cleared)
 
+    i = next(iter(BrowserView.instances.values()), None)
+    if i is None:
+        return
+
     semaphore = Semaphore(0)
-    glib.idle_add(_clear)
-    _wait(semaphore)
+    _wait_for_clear(i, semaphore, lambda: glib.idle_add(_clear))
 
 
 def get_cookies(uid):

@@ -1926,9 +1926,14 @@ def clear_data(data):
             lambda: semaphore.release(),
         )
 
+    i = next(iter(BrowserView.instances.values()), None)
+    if i is None:
+        return
+
     semaphore = Semaphore(0)
     AppHelper.callAfter(clear)
-    _wait(semaphore)
+    # Gives up when the window closes, which can stop the event loop before the clearing completes
+    i._wait(semaphore)
 
 
 def get_cookies(uid):

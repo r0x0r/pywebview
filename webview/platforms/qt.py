@@ -480,6 +480,7 @@ class BrowserView(QMainWindow):
 
         self._js_results = {}
         self._is_closed = False
+        self._pending_clears = set()
         self._current_url = None
         self._file_name = None
         self._confirmation_dialog_results = {}
@@ -773,6 +774,8 @@ class BrowserView(QMainWindow):
         self._is_closed = True
         for res in list(self._js_results.values()):
             res['semaphore'].release()
+        for semaphore in list(self._pending_clears):
+            semaphore.release()
 
         del BrowserView.instances[self.uid]
 
@@ -1301,10 +1304,19 @@ def clear_data(data):
         logger.warning('Qt cannot remove web storage. WebsiteData.STORAGE is ignored.')
 
     i = next(iter(BrowserView.instances.values()), None)
-    if i:
-        semaphore = Semaphore(0)
-        i.clear_data_trigger.emit(data, semaphore)
-        _wait(semaphore)
+    if i is None:
+        return
+
+    semaphore = Semaphore(0)
+    # Registered before the closed check, so that a window closing in between releases it. The
+    # window releases it when it closes, which can stop the event loop before the clearing ends.
+    i._pending_clears.add(semaphore)
+    try:
+        if not i._is_closed:
+            i.clear_data_trigger.emit(data, semaphore)
+            _wait(semaphore)
+    finally:
+        i._pending_clears.discard(semaphore)
 
 
 def get_cookies(uid):
