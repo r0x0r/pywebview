@@ -345,6 +345,7 @@ class Window:
         if base_uri is None:
             base_uri = get_base_uri()
 
+        self.real_url = None
         self._invalidate_js_api()
         self._allow_js_api_on(None)
         self._allow_js_api_on(base_uri)
@@ -626,7 +627,11 @@ class Window:
         """
         Called by a backend when request_sent cancels a request. If it was the request of
         load_url(), show an empty page, as the current page may have lost its server.
+        Once the page has loaded, a request to the same URL is not the request of load_url(),
+        but for example a fetch() by the page, and must not replace the page.
         """
+        if self.events.loaded.is_set():
+            return
         if unquote(url).rstrip('/') == unquote(self.real_url or '').rstrip('/'):
             self.load_html('', 'about:blank')
 
