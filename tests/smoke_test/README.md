@@ -29,6 +29,9 @@ What is covered:
   in `request_sent`, and cancelling a `fetch` call and a navigation. Checks that a backend
   cannot support are skipped.
 - Cookies: `get_cookies` and `clear_cookies`
+- Website data: `webview.clear_data` with `WebsiteData.COOKIES`, `STORAGE` and `CACHE`. Storage
+  and cache are checked in a short-lived second window, so they are skipped on Android. Storage is
+  skipped on Qt, which cannot remove it. This suite runs last.
 - DOM API: creating, querying, traversing and manipulating elements, DOM events
 - Multiple windows: create, evaluate, `load_html`, `destroy`
 - App menu (desktop) with a *Re-run tests* action
@@ -71,6 +74,7 @@ What is covered:
   - `test-window.js` — Window property tests
   - `test-window-functions.js` — Window functions, multiple windows (desktop only)
   - `test-dom.js` — Python DOM API tests
+  - `test-clear-data.js` — `webview.clear_data` tests
 
 ## Usage
 
