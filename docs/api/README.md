@@ -22,7 +22,7 @@ Remove website data from the web engine. Windows share their website data, so th
 * `WebsiteData.STORAGE` - local storage, session storage, IndexedDB, Cache Storage and service workers.
 * `WebsiteData.ALL` - all of the above. This is the default.
 
-Call it after `webview.start()` while a window is open, for example in the function passed to `webview.start()` or in a menu action. It waits until the first window has loaded its first page, and returns once the data is removed. A page that is already open can keep data that it has already read, such as local storage values. Reload the page to use the new state.
+Call it after `webview.start()` while a window is open, for example in the function passed to `webview.start()` or in a menu action. It waits until the first window has loaded its first page, and returns once the data is removed. Qt before 6.7 does not report when the cache is removed, so there `clear_data()` waits one second for it instead. A page that is already open can keep data that it has already read, such as local storage values. Reload the page to use the new state.
 
 ``` python
 from webview import WebsiteData

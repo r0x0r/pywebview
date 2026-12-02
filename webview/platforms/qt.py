@@ -1014,6 +1014,11 @@ class BrowserView(QMainWindow):
                     if hasattr(profile, 'clearHttpCacheCompleted'):
                         pending += 1
                         wait_for_cache(profile)
+                    else:
+                        # Older versions report no completion. A page load started before the
+                        # reset can hang, so give the clearing a moment to finish.
+                        pending += 1
+                        QtCore.QTimer.singleShot(1000, on_done)
                     profile.clearHttpCache()
 
             if data & WebsiteData.COOKIES:
