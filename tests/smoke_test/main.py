@@ -7,6 +7,7 @@ from urllib.parse import urljoin, urlparse
 
 from bottle import Bottle, static_file
 from bottle import request as bottle_request
+from bottle import response as bottle_response
 
 import webview
 from webview.menu import Menu, MenuAction
@@ -19,6 +20,9 @@ app = Bottle()
 # Requests and responses of the local server seen by the window events, and the X-Smoke header
 # that the server received on each path
 network = {'requests': [], 'responses': [], 'hits': {}}
+
+# Content of the cacheable /cached resource. DataAPI.cache() changes it to check clear_data().
+cached = {'version': 1}
 
 
 def record_hit(path):
@@ -39,6 +43,12 @@ def index():
 def smoke(name):
     record_hit(f'/smoke/{name}')
     return {'name': name}
+
+
+@app.route('/cached')
+def cached_resource():
+    bottle_response.set_header('Cache-Control', 'max-age=3600')
+    return str(cached['version'])
 
 
 @app.route('/<filename:path>')
@@ -595,6 +605,73 @@ class NetworkAPI:
         return len(network['hits'].get(path, []))
 
 
+class DataAPI:
+    """
+    webview.clear_data() checks called from tests/test-clear-data.js. A page can keep data that it
+    has already loaded, and on Qt an open page cannot load anything after the cache is cleared until
+    it is reloaded, so storage and cache are read in a new window instead.
+    """
+
+    _window = None
+
+    read_cached = """
+        (function() {
+            var request = new XMLHttpRequest()
+            request.open('GET', '/cached', false)
+            request.send()
+            return request.responseText
+        })()
+    """
+
+    def _evaluate_in_new_window(self, script):
+        """Evaluate script in a new window on the origin of the app and close the window."""
+        url = urljoin(self._window.get_current_url(), '/smoke/clear-data-probe')
+        probe = webview.create_window('Clear data probe', url, width=300, height=200)
+        closed = threading.Event()
+        probe.events.closed += closed.set
+        try:
+            if not probe.events.loaded.wait(10):
+                raise TimeoutError('Probe window did not load')
+            return probe.evaluate_js(script)
+        finally:
+            probe.destroy()
+            closed.wait(5)
+
+    def cookies(self):
+        """Clear cookies and report the cookies and the local storage value that are left."""
+        self._window.evaluate_js(
+            "document.cookie = 'clearDataCookie=1; path=/';"
+            "localStorage.setItem('clearData', 'kept')"
+        )
+        webview.clear_data(webview.WebsiteData.COOKIES)
+        return {
+            'cookies': [cookie.output() for cookie in self._window.get_cookies()],
+            'document_cookie': self._window.evaluate_js('document.cookie'),
+            'storage': self._window.evaluate_js("localStorage.getItem('clearData')"),
+        }
+
+    def storage(self):
+        """Clear web storage and report the local storage value that a new window sees."""
+        self._window.evaluate_js("localStorage.setItem('clearData', 'removed')")
+        webview.clear_data(webview.WebsiteData.STORAGE)
+        return {'storage': self._evaluate_in_new_window("localStorage.getItem('clearData')")}
+
+    def cache(self):
+        """
+        Cache /cached, change it on the server and clear the cache. Report the content before and
+        after the change, and the content that a new window loads after the cache is cleared.
+        """
+        first = self._window.evaluate_js(self.read_cached)
+        cached['version'] += 1
+        unchanged = self._window.evaluate_js(self.read_cached)
+        webview.clear_data(webview.WebsiteData.CACHE)
+        return {
+            'first': first,
+            'cached': unchanged,
+            'after_clear': self._evaluate_in_new_window(self.read_cached),
+        }
+
+
 def on_request(request):
     set_event('request_sent', request.__dict__)
     if urlparse(request.url).hostname not in ('127.0.0.1', 'localhost', '::1'):
@@ -669,6 +746,7 @@ class Api:
     win = WindowAPI()
     dom = DomAPI()
     net = NetworkAPI()
+    data = DataAPI()
 
 
 def create_state(state):
@@ -707,6 +785,7 @@ if __name__ == '__main__':
     api.win._window = window
     api.dom._window = window
     api.net._window = window
+    api.data._window = window
     window.expose(exposed_function)
 
     menu = [
