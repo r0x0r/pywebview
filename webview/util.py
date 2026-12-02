@@ -373,7 +373,9 @@ def cookie_matches_url(domain: str, path: str, url: str | None, secure: bool = F
         return False
 
     path = path or '/'
-    url_path = parsed.path or '/'
+    # Cookie paths are percent-encoded, while a URL path can be decoded, as QUrl.toString() returns
+    # it. Encode the characters that are not allowed in a path, keeping existing escapes.
+    url_path = urllib.parse.quote(parsed.path or '/', safe="/%:@!$&'()*+,;=-._~")
     return url_path == path or (
         url_path.startswith(path) and (path.endswith('/') or url_path[len(path)] == '/')
     )
