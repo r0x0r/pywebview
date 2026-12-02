@@ -65,7 +65,7 @@ def test_request_cancel():
         return name
 
     def cancel_blocked(request):
-        if request.url.endswith('/blocked'):
+        if request.url.endswith('/blocked') or request.method == 'POST':
             cancelled.append(request.url)
             return False
 
@@ -100,3 +100,9 @@ def cancel_test(window, hits, cancelled):
     window.load_url(url + '/allowed')
     assert window.events.loaded.wait(10), 'Allowed page did not load'
     assert hits == ['allowed'], f'Unexpected server hits: {hits}'
+
+    # A cancelled fetch() to the URL of the loaded page leaves the page in place
+    window.evaluate_js("fetch(location.href, { method: 'POST' }).catch(() => {})")
+    time.sleep(2)
+    assert window.events.loaded.is_set(), 'Cancelled fetch() reloaded the page'
+    assert window.evaluate_js('document.body.innerText') == 'allowed'
