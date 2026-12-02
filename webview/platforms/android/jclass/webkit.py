@@ -3,6 +3,7 @@ __all__ = (
     'PyWebChromeClient',
     'PyJavascriptInterface',
     'CookieManager',
+    'WebStorage',
     'WebView',
 )
 
@@ -188,6 +189,17 @@ class CookieManager(JavaClass, metaclass=MetaJavaClass):
     flush = JavaMethod('()V')
     allowFileSchemeCookies = JavaStaticMethod('()Z')
     setAcceptFileSchemeCookies = JavaStaticMethod('(Z)V')
+
+
+class WebStorage(JavaClass, metaclass=MetaJavaClass):
+    """
+    Wrapper for `android.webkit.WebStorage`, which manages the storage of the JavaScript storage
+    APIs, such as local storage and IndexedDB, for all WebViews of the application.
+    """
+
+    __javaclass__ = 'android/webkit/WebStorage'
+    getInstance = JavaStaticMethod('()Landroid/webkit/WebStorage;')
+    deleteAllData = JavaMethod('()V')
 
 
 class WebView(JavaClass, metaclass=MetaJavaClass):

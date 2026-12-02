@@ -1,4 +1,7 @@
+import os
+
 import pytest
+from bottle import Bottle, response
 
 import webview
 
@@ -60,3 +63,77 @@ def get_cookies_of_current_website_test(window):
         assert 'Domain=localhost' in other_cookies[0].output()
     finally:
         other_window.destroy()
+
+
+def test_clear_data(window):
+    run_test(webview, window, clear_data_test)
+
+
+def clear_data_test(window):
+    WebsiteData = webview.WebsiteData
+    assert len(window.get_cookies()) == 1
+    # GTK disables local storage in private mode. Older WebKitGTK versions set it to null.
+    has_local_storage = window.evaluate_js('!!window.localStorage')
+    if has_local_storage:
+        window.evaluate_js("localStorage.setItem('pywebview', 'kept')")
+
+    webview.clear_data(WebsiteData.COOKIES)
+    assert len(window.get_cookies()) == 0
+    assert window.evaluate_js('document.cookie') == ''
+    if has_local_storage:
+        assert window.evaluate_js("localStorage.getItem('pywebview')") == 'kept'
+
+    webview.clear_data(WebsiteData.CACHE)
+
+    # Qt cannot remove web storage
+    if has_local_storage and webview.renderer != 'qtwebengine':
+        webview.clear_data(WebsiteData.STORAGE)
+        # Reload, so that the page does not keep storage it had loaded before
+        window.load_url(window.get_current_url())
+        window.events.loaded.wait(10)
+        assert window.evaluate_js("localStorage.getItem('pywebview')") is None
+
+
+@pytest.mark.skipif(
+    os.environ.get('PYWEBVIEW_GUI') == 'gtk',
+    reason='WebKitGTK does not cache in private mode, and a process that opened a private window '
+    'does not cache in later windows either',
+)
+def test_clear_data_cache():
+    app = Bottle()
+    state = {'version': 1}
+
+    @app.route('/')
+    def index():
+        return '<html><body>Cache test</body></html>'
+
+    @app.route('/resource')
+    def resource():
+        response.set_header('Cache-Control', 'max-age=3600')
+        return str(state['version'])
+
+    window = webview.create_window('Cache test', app)
+    run_test(webview, window, clear_data_cache_test, (state,))
+
+
+def clear_data_cache_test(window, state):
+    read_resource = """
+        (function() {
+            var request = new XMLHttpRequest()
+            request.open('GET', '/resource', false)
+            request.send()
+            return request.responseText
+        })()
+    """
+    assert window.evaluate_js(read_resource) == '1'
+
+    # The resource is cached, so a change on the server is not seen
+    state['version'] = 2
+    assert window.evaluate_js(read_resource) == '1'
+
+    webview.clear_data(webview.WebsiteData.CACHE)
+
+    # Qt interrupts the network requests of open pages when it clears the cache
+    window.load_url(window.get_current_url())
+    window.events.loaded.wait(10)
+    assert window.evaluate_js(read_resource) == '2'

@@ -5,6 +5,7 @@ import os
 from collections.abc import Callable, Mapping, Sequence
 from enum import Flag, auto
 from functools import wraps
+from threading import Event as ThreadingEvent
 from threading import Lock
 from typing import Any, Concatenate, TypeAlias, TypeVar
 from urllib.parse import unquote, urljoin
@@ -207,6 +208,11 @@ class Window:
         self.events.moved = Event(self)
         self.events.request_sent = Event(self, True, 'request_sent')
         self.events.response_received = Event(self)
+
+        # Set once the web view has loaded its first page and stays set, unlike events.loaded, which
+        # is cleared on navigation
+        self._webview_loaded = ThreadingEvent()
+        self.events.loaded._internal.append(self._webview_loaded.set)
 
         # A minimized window stays maximized, so that it is maximized again when restored
         self.events.minimized._internal.append(lambda: setattr(self, '_minimized', True))

@@ -30,6 +30,7 @@ from webview.platforms.android.jclass import (
     PyWebViewClient,
     Uri,
     View,
+    WebStorage,
     WebView,
 )
 from webview.platforms.android.jinterface import (
@@ -720,6 +721,41 @@ def clear_cookies(_):
     # is what makes a following get_cookies() see the cleared store.
     if not lock.acquire(timeout=5):
         logger.error('Timed out waiting for cookies to be cleared')
+
+
+def clear_data(data):
+    if _is_ui_thread():
+        # The removal completes on the UI thread, which waiting here would block
+        raise RuntimeError(
+            'clear_data() cannot be called from the UI thread on Android. '
+            'Call it from another thread.'
+        )
+
+    WebsiteData = webview.WebsiteData
+    if data & WebsiteData.COOKIES:
+        clear_cookies(None)
+
+    if not data & (WebsiteData.CACHE | WebsiteData.STORAGE):
+        return
+
+    @run_on_ui_thread
+    def _clear_data():
+        try:
+            if data & WebsiteData.CACHE and app.view.webview:
+                # The cache is shared by all WebViews of the application
+                app.view.webview.clearCache(True)
+            if data & WebsiteData.STORAGE:
+                WebStorage.getInstance().deleteAllData()
+        except Exception:
+            logger.exception('Error clearing website data')
+        finally:
+            lock.release()
+
+    lock = Semaphore(0)
+    _clear_data()
+
+    if not lock.acquire(timeout=5):
+        logger.error('Timed out waiting for website data to be cleared')
 
 
 def _get_cookie_string(url):

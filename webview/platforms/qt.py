@@ -197,6 +197,7 @@ class BrowserView(QMainWindow):
     window_restore_trigger = QtCore.Signal()
     current_url_trigger = QtCore.Signal()
     clear_cookies_trigger = QtCore.Signal()
+    clear_data_trigger = QtCore.Signal(object, object)
     evaluate_js_trigger = QtCore.Signal(str, str)
     on_top_trigger = QtCore.Signal(bool)
 
@@ -478,6 +479,7 @@ class BrowserView(QMainWindow):
 
         self._js_results = {}
         self._is_closed = False
+        self._pending_clears = set()
         self._current_url = None
         self._file_name = None
         self._confirmation_dialog_results = {}
@@ -619,6 +621,7 @@ class BrowserView(QMainWindow):
         self.window_restore_trigger.connect(self.on_window_restore)
         self.current_url_trigger.connect(self.on_current_url)
         self.clear_cookies_trigger.connect(self.on_clear_cookies)
+        self.clear_data_trigger.connect(self.on_clear_data)
         self.evaluate_js_trigger.connect(self.on_evaluate_js)
         self.set_title_trigger.connect(self.on_set_title)
         self.on_top_trigger.connect(self.on_set_on_top)
@@ -769,6 +772,10 @@ class BrowserView(QMainWindow):
         self._is_closed = True
         for res in list(self._js_results.values()):
             res['semaphore'].release()
+        for semaphore in list(self._pending_clears):
+            semaphore.release()
+        # The event loop can stop before on_current_url() runs
+        self._current_url_semaphore.release()
 
         del BrowserView.instances[self.uid]
 
@@ -972,7 +979,60 @@ class BrowserView(QMainWindow):
     def on_clear_cookies(self):
         self.profile.cookieStore().deleteAllCookies()
 
+    def on_clear_data(self, data, semaphore):
+        WebsiteData = webview.WebsiteData
+        pending = 1  # Released below once every profile has started clearing
+
+        def on_done():
+            nonlocal pending
+            pending -= 1
+            if pending == 0:
+                semaphore.release()
+
+        def wait_for_cache(profile):
+            def on_cache_cleared():
+                profile.clearHttpCacheCompleted.disconnect(on_cache_cleared)
+                on_done()
+
+            profile.clearHttpCacheCompleted.connect(on_cache_cleared)
+
+        try:
+            # Windows have their own profile, except in private mode on Qt 6, where they share one
+            profiles = []
+            for i in BrowserView.instances.values():
+                if i.profile not in profiles:
+                    profiles.append(i.profile)
+
+            for profile in profiles:
+                # deleteAllCookies() reports no completion
+                if data & WebsiteData.COOKIES:
+                    profile.cookieStore().deleteAllCookies()
+                if data & WebsiteData.CACHE:
+                    # Qt 6.7 and newer report when the cache is cleared. QtWebEngine then resets
+                    # the network context of the profile, so open pages cannot load anything until
+                    # they are reloaded (ProfileIODataQt::clearHttpCache in Qt 5.15 and 6).
+                    if hasattr(profile, 'clearHttpCacheCompleted'):
+                        pending += 1
+                        wait_for_cache(profile)
+                    else:
+                        # Older versions report no completion. A page load started before the
+                        # reset can hang, so give the clearing a moment to finish.
+                        pending += 1
+                        QtCore.QTimer.singleShot(1000, on_done)
+                    profile.clearHttpCache()
+
+            if data & WebsiteData.COOKIES:
+                for i in BrowserView.instances.values():
+                    i.cookies.clear()
+        except Exception:
+            logger.exception('Failed to clear website data')
+        finally:
+            on_done()
+
     def get_current_url(self):
+        if self._is_closed:
+            return None
+
         self.current_url_trigger.emit()
         _wait(self._current_url_semaphore)
 
@@ -1228,6 +1288,30 @@ def clear_cookies(uid):
     i = BrowserView.instances.get(uid)
     if i:
         i.clear_cookies()
+
+
+def clear_data(data):
+    if not is_webengine:
+        logger.warning('clear_data() is not supported with QtWebKit')
+        return
+
+    if data & webview.WebsiteData.STORAGE:
+        logger.warning('Qt cannot remove web storage. WebsiteData.STORAGE is ignored.')
+
+    i = next(iter(BrowserView.instances.values()), None)
+    if i is None:
+        return
+
+    semaphore = Semaphore(0)
+    # Registered before the closed check, so that a window closing in between releases it. The
+    # window releases it when it closes, which can stop the event loop before the clearing ends.
+    i._pending_clears.add(semaphore)
+    try:
+        if not i._is_closed:
+            i.clear_data_trigger.emit(data, semaphore)
+            _wait(semaphore)
+    finally:
+        i._pending_clears.discard(semaphore)
 
 
 def get_cookies(uid):

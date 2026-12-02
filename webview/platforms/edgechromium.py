@@ -1,9 +1,10 @@
 import json
 import logging
 import os
-from threading import Semaphore
+from threading import Lock, Semaphore
 from uuid import uuid1
 
+import webview
 from webview import Window, _state
 from webview import settings as webview_settings
 from webview._pythonnet import clr
@@ -30,6 +31,7 @@ clr.AddReference(interop_dll_path('Microsoft.Web.WebView2.Core.dll'))
 clr.AddReference(interop_dll_path('Microsoft.Web.WebView2.WinForms.dll'))
 
 from Microsoft.Web.WebView2.Core import (  # noqa: E402
+    CoreWebView2BrowsingDataKinds,
     CoreWebView2Cookie,
     CoreWebView2ServerCertificateErrorAction,
     CoreWebView2WebResourceContext,
@@ -153,6 +155,39 @@ class WinFormsEdgeChrome(WebView2Core):
 
     def clear_cookies(self):
         self.webview.CoreWebView2.CookieManager.DeleteAllCookies()
+
+    def clear_data(self, data, semaphore):
+        WebsiteData = webview.WebsiteData
+        kinds = []
+        if data & WebsiteData.COOKIES:
+            kinds.append(CoreWebView2BrowsingDataKinds.Cookies)
+        if data & WebsiteData.CACHE:
+            kinds.append(CoreWebView2BrowsingDataKinds.DiskCache)
+        if data & WebsiteData.STORAGE:
+            kinds.append(CoreWebView2BrowsingDataKinds.AllDomStorage)
+
+        pending = len(kinds)
+        lock = Lock()
+
+        def on_cleared(task=None):
+            nonlocal pending
+            if task is not None and task.IsFaulted:
+                logger.error('Failed to clear website data: %s', task.Exception)
+
+            with lock:
+                pending -= 1
+                done = pending == 0
+            if done:
+                semaphore.release()
+
+        # Each kind is cleared separately, so that no .NET flags need to be combined
+        for kind in kinds:
+            try:
+                task = self.webview.CoreWebView2.Profile.ClearBrowsingDataAsync(kind)
+                task.ContinueWith(Action[Task](on_cleared))
+            except Exception:
+                logger.exception('Failed to clear website data')
+                on_cleared()
 
     def get_cookies(self, cookies, semaphore):
         def _callback(task):

@@ -64,6 +64,7 @@ from winrt.microsoft.ui.xaml.markup import (
 from winrt.microsoft.ui.xaml.xamltypeinfo import XamlControlsXamlMetaDataProvider
 from winrt.microsoft.web.webview2.core import (
     CoreWebView2,
+    CoreWebView2BrowsingDataKinds,
     CoreWebView2Cookie,
     CoreWebView2CookieSameSiteKind,
     CoreWebView2DownloadStartingEventArgs,
@@ -104,6 +105,7 @@ from winrt.windows.storage.pickers import (
 from winrt.windows.ui import Color
 from winrt.windows.ui.xaml.interop import TypeKind, TypeName
 
+import webview
 from webview import (
     FileDialog,
     _state,
@@ -519,6 +521,38 @@ class WinUI3EdgeChrome(WebView2Core):
 
     def clear_cookies(self):
         self.webview.core_webview2.cookie_manager.delete_all_cookies()
+
+    def clear_data(self, data, semaphore: Semaphore):
+        WebsiteData = webview.WebsiteData
+        kinds = []
+        if data & WebsiteData.COOKIES:
+            kinds.append(CoreWebView2BrowsingDataKinds.COOKIES)
+        if data & WebsiteData.CACHE:
+            kinds.append(CoreWebView2BrowsingDataKinds.DISK_CACHE)
+        if data & WebsiteData.STORAGE:
+            kinds.append(CoreWebView2BrowsingDataKinds.ALL_DOM_STORAGE)
+
+        pending = len(kinds)
+        lock = Lock()
+
+        def on_cleared(status: AsyncStatus | None = None):
+            nonlocal pending
+            if status is not None and status != AsyncStatus.COMPLETED:
+                logger.error('Failed to clear website data: %s', status)
+
+            with lock:
+                pending -= 1
+                done = pending == 0
+            if done:
+                semaphore.release()
+
+        for kind in kinds:
+            try:
+                op = self.webview.core_webview2.profile.clear_browsing_data_async(kind)
+                op.completed = lambda _op, status: on_cleared(status)
+            except Exception:
+                logger.exception('Failed to clear website data')
+                on_cleared()
 
     def get_cookies(self, cookies: list[SimpleCookie], semaphore: Semaphore):
         def _parse_cookies(_cookies: Sequence[CoreWebView2Cookie]):
@@ -1334,6 +1368,10 @@ class BrowserView:
             self.browser.clear_cookies()
 
         @invoke_on_ui_thread
+        def clear_data(self, data, semaphore: Semaphore):
+            self.browser.clear_data(data, semaphore)
+
+        @invoke_on_ui_thread
         def get_cookies(self, cookies: list[SimpleCookie], semaphore: Semaphore):
             self.browser.get_cookies(cookies, semaphore)
 
@@ -1987,6 +2025,31 @@ def clear_cookies(uid: str):
     i = BrowserView.instances.get(uid)
     if i:
         i.clear_cookies()
+
+
+def clear_data(data):
+    # All windows share one WebView2 profile
+    i = next(iter(BrowserView.instances.values()), None)
+    if not i:
+        return
+
+    if i.window.dispatcher_queue.has_thread_access:
+        # As in get_cookies(), do not wait on the UI thread, which may have to run the completion
+        raise RuntimeError(
+            'clear_data() cannot be awaited synchronously from a native UI-thread callback'
+        )
+
+    semaphore = Semaphore(0)
+    # WebView2 does not complete the clearing if the window closes first, so let the window
+    # release this caller when it closes, as it does for JS results
+    with i.browser._js_result_lock:
+        i.browser._js_result_semaphores.add(semaphore)
+    try:
+        i.clear_data(data, semaphore)
+        semaphore.acquire()
+    finally:
+        with i.browser._js_result_lock:
+            i.browser._js_result_semaphores.discard(semaphore)
 
 
 def get_cookies(uid: str):

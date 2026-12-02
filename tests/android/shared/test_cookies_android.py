@@ -51,3 +51,29 @@ def clear_cookies_test(window):
     window.clear_cookies()
     cookies = window.get_cookies()
     assert len(cookies) == 0
+
+
+def test_clear_data(window):
+    run_test(webview, window, clear_data_test, start_args=COOKIE_START_ARGS)
+
+
+def clear_data_test(window):
+    WebsiteData = webview.WebsiteData
+    assert len(window.get_cookies()) == 1
+    has_local_storage = window.evaluate_js('!!window.localStorage')
+    if has_local_storage:
+        window.evaluate_js("localStorage.setItem('pywebview', 'kept')")
+
+    webview.clear_data(WebsiteData.COOKIES)
+    assert len(window.get_cookies()) == 0
+    if has_local_storage:
+        assert window.evaluate_js("localStorage.getItem('pywebview')") == 'kept'
+
+    webview.clear_data(WebsiteData.CACHE)
+
+    if has_local_storage:
+        webview.clear_data(WebsiteData.STORAGE)
+        # Reload, so that the page does not keep storage it had loaded before
+        window.load_url(window.get_current_url())
+        window.events.loaded.wait(10)
+        assert window.evaluate_js("localStorage.getItem('pywebview')") is None

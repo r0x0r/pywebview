@@ -7,6 +7,7 @@ from threading import Semaphore, Thread, current_thread, main_thread
 from typing import Any
 from uuid import uuid1
 
+import webview
 from webview import FileDialog, _state, settings, windows
 from webview.dom import _dnd_state
 from webview.menu import Menu, MenuAction, MenuSeparator
@@ -146,6 +147,7 @@ class BrowserView:
         self.is_fullscreen = False
         self.js_results = {}
         self._is_closed = False
+        self._pending_clears = set()
 
         self.window = gtk.ApplicationWindow(title=window.title, application=_app)
         self.pywebview_window.native = self.window
@@ -353,6 +355,13 @@ class BrowserView:
         self._is_closed = True
         for res in list(self.js_results.values()):
             res['semaphore'].release()
+        for semaphore in list(self._pending_clears):
+            semaphore.release()
+
+        # The web context is shared and outlives the window
+        if self._download_handler_id is not None:
+            self.web_context.disconnect(self._download_handler_id)
+            self._download_handler_id = None
 
         # The web context is shared and outlives the window
         if self._download_handler_id is not None:
@@ -1011,6 +1020,78 @@ def clear_cookies(uid):
     i = BrowserView.instances.get(uid)
     if i:
         i.clear_cookies()
+
+
+def _wait_for_clear(i, semaphore, start):
+    """
+    Run start() and wait for semaphore, giving up when the window i closes, which can stop the
+    event loop before the clearing completes.
+    """
+    # Registered before the closed check, so that a window closing in between releases it
+    i._pending_clears.add(semaphore)
+    try:
+        if i._is_closed:
+            return
+        start()
+        _wait(semaphore)
+    finally:
+        i._pending_clears.discard(semaphore)
+
+
+def clear_data(data):
+    WebsiteData = webview.WebsiteData
+    type_names = []
+    if data & WebsiteData.COOKIES:
+        type_names += ['COOKIES']
+    if data & WebsiteData.CACHE:
+        type_names += ['MEMORY_CACHE', 'DISK_CACHE', 'OFFLINE_APPLICATION_CACHE']
+    if data & WebsiteData.STORAGE:
+        type_names += [
+            'LOCAL_STORAGE',
+            'SESSION_STORAGE',
+            'INDEXEDDB_DATABASES',
+            'WEBSQL_DATABASES',
+            'DOM_CACHE',
+            'SERVICE_WORKER_REGISTRATIONS',
+        ]
+    data_types = webkit.WebsiteDataTypes(0)
+    # Newer data types are missing in older WebKitGTK versions
+    for name in type_names:
+        data_types |= getattr(webkit.WebsiteDataTypes, name, 0)
+
+    def _clear():
+        # Windows share a website data manager, except with storage_path, where each window has
+        # its own over the same directories
+        managers = []
+        for i in list(BrowserView.instances.values()):
+            manager = i.webview.get_website_data_manager()
+            if manager not in managers:
+                managers.append(manager)
+
+        pending = len(managers)
+        if not pending:
+            semaphore.release()
+
+        def on_cleared(manager, result):
+            nonlocal pending
+            try:
+                manager.clear_finish(result)
+            except Exception:
+                logger.exception('Failed to clear website data')
+
+            pending -= 1
+            if pending == 0:
+                semaphore.release()
+
+        for manager in managers:
+            manager.clear(data_types, 0, None, on_cleared)
+
+    i = next(iter(BrowserView.instances.values()), None)
+    if i is None:
+        return
+
+    semaphore = Semaphore(0)
+    _wait_for_clear(i, semaphore, lambda: glib.idle_add(_clear))
 
 
 def get_cookies(uid):
