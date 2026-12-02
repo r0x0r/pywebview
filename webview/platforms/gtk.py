@@ -363,6 +363,11 @@ class BrowserView:
             self.web_context.disconnect(self._download_handler_id)
             self._download_handler_id = None
 
+        # The web context is shared and outlives the window
+        if self._download_handler_id is not None:
+            self.web_context.disconnect(self._download_handler_id)
+            self._download_handler_id = None
+
         self.window.destroy()
         del BrowserView.instances[self.uid]
 
