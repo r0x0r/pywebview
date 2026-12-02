@@ -209,9 +209,10 @@ class Window:
         self.events.request_sent = Event(self, True, 'request_sent')
         self.events.response_received = Event(self)
 
-        # Set once the first page has loaded, unlike events.loaded, which is cleared on navigation
-        self._loaded_once = ThreadingEvent()
-        self.events.loaded._internal.append(self._loaded_once.set)
+        # Set once the web view has loaded its first page and stays set, unlike events.loaded, which
+        # is cleared on navigation
+        self._webview_loaded = ThreadingEvent()
+        self.events.loaded._internal.append(self._webview_loaded.set)
 
         # A minimized window stays maximized, so that it is maximized again when restored
         self.events.minimized._internal.append(lambda: setattr(self, '_minimized', True))

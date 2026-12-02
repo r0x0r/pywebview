@@ -637,10 +637,10 @@ def clear_data(data: WebsiteData = WebsiteData.ALL) -> None:
 
     # The backends reach the data through a window's web view, which is ready once the window has
     # loaded its first page. A later navigation does not need to finish.
-    loaded_once = windows[0]._loaded_once
-    if not loaded_once.is_set() and in_blocking_handler():
+    webview_loaded = windows[0]._webview_loaded
+    if not webview_loaded.is_set() and in_blocking_handler():
         raise WebViewException('clear_data() cannot be called before the first page has loaded')
-    if not loaded_once.wait(20):
+    if not webview_loaded.wait(20):
         raise WebViewException('Main window failed to start')
 
     if data:
