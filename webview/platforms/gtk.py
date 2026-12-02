@@ -751,9 +751,22 @@ class BrowserView:
 
     def clear_cookies(self):
         def _clear_cookies():
-            self.cookie_manager.delete_all_cookies()
+            # Unlike CookieManager.delete_all_cookies(), the website data manager reports when the
+            # cookies are removed
+            self.webview.get_website_data_manager().clear(
+                webkit.WebsiteDataTypes.COOKIES, 0, None, on_cleared
+            )
 
-        glib.idle_add(_clear_cookies)
+        def on_cleared(manager, result):
+            try:
+                manager.clear_finish(result)
+            except Exception:
+                logger.exception('Failed to clear cookies')
+            semaphore.release()
+
+        # Wait for the removal, so that a following get_cookies() does not see the old cookies
+        semaphore = Semaphore(0)
+        _wait_for_clear(self, semaphore, lambda: glib.idle_add(_clear_cookies))
 
     def get_cookies(self):
         def _get_cookies():

@@ -115,7 +115,7 @@ from webview import (
     settings as webview_settings,
 )
 from webview.menu import Menu, MenuAction, MenuSeparator
-from webview.platforms.webview2core import CANCEL_REQUEST, WebView2Core
+from webview.platforms.webview2core import CANCEL_REQUEST, WebView2Core, wait_for_cookie_deletion
 from webview.platforms.win32 import (
     GWL_EXSTYLE,
     WS_EX_APPWINDOW,
@@ -2025,6 +2025,8 @@ def clear_cookies(uid: str):
     i = BrowserView.instances.get(uid)
     if i:
         i.clear_cookies()
+        # A closed window has no instance, so get_cookies() returns None and the wait ends
+        wait_for_cookie_deletion(lambda: get_cookies(uid))
 
 
 def clear_data(data):
