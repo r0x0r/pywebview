@@ -131,6 +131,7 @@
 - `Winforms` Fix window centering. The window was centered for the default form size before its real size was applied and could end up off-screen.
 - `Winforms` Fix `set_on_top()` deadlocking when called from a non-GUI thread, such as a JS API function. Thanks @fjmarson. [#1831](https://github.com/r0x0r/pywebview/pull/1831)
 - `Winforms` Fix a crash on import when the .NET Framework registry key is missing, and the file dialog's default directory lacking a drive letter. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
+- `Winforms` Fix closed windows never being released. A closed window kept its form, its WebView2 control and its icon in memory, because the handler of the static `SystemEvents.UserPreferenceChanged` event was never removed. The icon is now disposed and the form's event handlers are removed when the window closes. [#1911](https://github.com/r0x0r/pywebview/issues/1911)
 - `WinUI3` Fix a top-level menu holding an item of no known type, which showed the entry before it a second time, or failed when it came first. Such an item is skipped, as in submenus and the WinForms backend.
 
 ## 6.2.1
