@@ -782,6 +782,8 @@ class BrowserView(QMainWindow):
             res['semaphore'].release()
         for semaphore in list(self._pending_clears):
             semaphore.release()
+        # The event loop can stop before on_current_url() runs
+        self._current_url_semaphore.release()
 
         del BrowserView.instances[self.uid]
 
@@ -1035,6 +1037,9 @@ class BrowserView(QMainWindow):
             on_done()
 
     def get_current_url(self):
+        if self._is_closed:
+            return None
+
         self.current_url_trigger.emit()
         _wait(self._current_url_semaphore)
 

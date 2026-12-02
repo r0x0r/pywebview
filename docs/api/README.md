@@ -30,7 +30,7 @@ from webview import WebsiteData
 webview.clear_data(WebsiteData.CACHE | WebsiteData.COOKIES)
 ```
 
-Qt cannot remove web storage, so `WebsiteData.STORAGE` is ignored there with a warning. On Android, the cache is shared by all WebViews of the application.
+Qt cannot remove web storage, so `WebsiteData.STORAGE` is ignored there with a warning. On Qt, clearing the cache also makes the network requests of open pages fail until the pages are reloaded, so reload them after `WebsiteData.CACHE`. On Android, the cache is shared by all WebViews of the application.
 
 #### Examples
 
