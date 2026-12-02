@@ -9,6 +9,8 @@ def clear(data):
     def action():
         # The data is shared by all windows, so it is removed for all of them
         webview.clear_data(data)
+        # Reload the page to use the cleared data. On Qt, a page cannot load anything after the
+        # cache is cleared until it is reloaded.
         window.load_url(window.get_current_url())
 
     return action

@@ -1008,7 +1008,9 @@ class BrowserView(QMainWindow):
                 if data & WebsiteData.COOKIES:
                     profile.cookieStore().deleteAllCookies()
                 if data & WebsiteData.CACHE:
-                    # Qt 6.7 and newer report when the cache is cleared
+                    # Qt 6.7 and newer report when the cache is cleared. QtWebEngine then resets
+                    # the network context of the profile, so open pages cannot load anything until
+                    # they are reloaded (ProfileIODataQt::clearHttpCache in Qt 5.15 and 6).
                     if hasattr(profile, 'clearHttpCacheCompleted'):
                         pending += 1
                         wait_for_cache(profile)
