@@ -144,6 +144,11 @@ logger = logging.getLogger('pywebview')
 cache_dir: str | None = None
 renderer = 'winui3'
 
+# WebView2 browsers of this process that use the private session. Its cookies can persist from an
+# earlier run, so they are deleted when the first browser starts, but not when another starts while
+# one is open, which would log its windows out.
+_private_browsers: list = []
+
 logger.debug('Using WinUI 3 / Chromium')
 
 
@@ -713,7 +718,9 @@ class WinUI3EdgeChrome(WebView2Core):
 
         if _state['private_mode']:
             # cookies persist even if UserDataFolder is in memory. We have to delete cookies manually.
-            sender.core_webview2.cookie_manager.delete_all_cookies()
+            if not _private_browsers:
+                sender.core_webview2.cookie_manager.delete_all_cookies()
+            _private_browsers.append(self)
 
         pending_load = self._pending_load
         self._pending_load = None
@@ -1116,6 +1123,8 @@ class BrowserView:
                 )
 
             self.browser.release_pending_js_results()
+            if self.browser in _private_browsers:
+                _private_browsers.remove(self.browser)
 
             uninstall_mouse_hook(self.handle, getattr(self, '_mouse_hook', None))
             self._mouse_hook = None

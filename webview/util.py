@@ -346,6 +346,39 @@ def base_uri(relative_path: str = '') -> str:
     return f'file://{os.path.join(base_path, relative_path)}'
 
 
+def cookie_matches_url(domain: str, path: str, url: str | None, secure: bool = False) -> bool:
+    """
+    Return whether a cookie with the given Domain, Path and Secure attributes is sent to `url`,
+    following the domain and path matching of RFC 6265. `domain` is the domain as Qt and WebKit
+    store it: with a leading dot for a domain cookie and without one for a host-only cookie.
+    """
+    if not url:
+        return False
+
+    parsed = urllib.parse.urlsplit(url)
+    if secure and parsed.scheme != 'https':
+        return False
+
+    # A cookie set with a Domain attribute is stored with a leading dot and is sent to subdomains.
+    # A host-only cookie is stored without one and is sent to its host only.
+    host = (parsed.hostname or '').lower()
+    try:
+        # Cookie domains are stored in their ASCII (Punycode) form
+        host = host.encode('idna').decode('ascii')
+    except UnicodeError:
+        pass
+    host_only = not domain.startswith('.')
+    domain = domain.lower().lstrip('.')
+    if host != domain and (host_only or not host.endswith('.' + domain)):
+        return False
+
+    path = path or '/'
+    url_path = parsed.path or '/'
+    return url_path == path or (
+        url_path.startswith(path) and (path.endswith('/') or url_path[len(path)] == '/')
+    )
+
+
 def create_cookie(input_: dict[Any, Any] | str) -> SimpleCookie:
     if isinstance(input_, dict):
         cookie = SimpleCookie()
