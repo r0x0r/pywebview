@@ -3,6 +3,7 @@ import ctypes
 import json
 import logging
 import shutil
+import time
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from ctypes import wintypes
@@ -46,6 +47,22 @@ atexit.register(_request_executor.shutdown, wait=False, cancel_futures=True)
 
 # Returned by _compute_request_header_diff when a request_sent handler returns False
 CANCEL_REQUEST = object()
+
+
+def wait_for_cookie_deletion(get_cookies, timeout=2):
+    """
+    Wait until get_cookies() returns no cookies. WebView2's DeleteCookie() reports no completion,
+    so a lookup right after it can still return the deleted cookies.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if not get_cookies():
+                return
+        except Exception:
+            logger.debug('Could not check that cookies were deleted', exc_info=True)
+            return
+        time.sleep(0.05)
 
 
 class WebView2Core(ABC):
