@@ -158,6 +158,7 @@ if not _is_chromium():
     )
 
 from . import edgechromium as Chromium  # noqa: E402
+from .webview2core import wait_for_cookie_deletion  # noqa: E402
 
 logger.debug('Using WinForms / Chromium')
 renderer = 'edgechromium'
@@ -996,6 +997,8 @@ def clear_cookies(uid):
 
     if i:
         i.clear_cookies()
+        if not i.closed.is_set():
+            wait_for_cookie_deletion(i.get_cookies)
 
 
 def clear_data(data):

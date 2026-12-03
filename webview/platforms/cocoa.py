@@ -27,6 +27,7 @@ from webview.models import Request, Response
 from webview.screen import Screen
 from webview.util import (
     DEFAULT_HTML,
+    cookie_matches_url,
     create_cookie,
     fire_quitting,
     has_local_tls_cert,
@@ -1116,11 +1117,23 @@ class BrowserView:
         AppHelper.callAfter(clear)
         self._wait(semaphore)
 
+    def _is_current_website_cookie(self, cookie):
+        """
+        Return whether the cookie is sent to the page the window shows. Called on the main thread,
+        so that it reads the live URL, which a redirect or a navigation of the page can change.
+        """
+        url = self.webview.URL()
+        if url is None:
+            return False
+
+        return cookie_matches_url(
+            cookie.domain(), cookie.path(), str(url.absoluteString()), cookie.isSecure()
+        )
+
     def get_cookies(self):
         def handler(cookies):
             for c in cookies:
-                domain = c.domain()[1:] if c.domain().startswith('.') else c.domain()
-                if self.url and domain not in self.url:
+                if not self._is_current_website_cookie(c):
                     continue
 
                 data = {
