@@ -223,16 +223,21 @@ class BrowserView:
 
             self.old_state = self.WindowState
 
-            # Application icon
+            # Application icon. The form does not dispose an icon assigned to it, so keep a
+            # reference to dispose it in on_close.
+            self._icon = None
             if _state['icon'] and os.path.isfile(_state['icon']):
-                self.Icon = Icon(_state['icon'])
+                self._icon = Icon(_state['icon'])
             else:
                 handle = kernel32.GetModuleHandleW(None)
                 icon_handle = windll.shell32.ExtractIconW(handle, sys.executable, 0)
 
                 if icon_handle != 0:
-                    self.Icon = Icon.FromHandle(IntPtr.op_Explicit(Int32(icon_handle))).Clone()
+                    self._icon = Icon.FromHandle(IntPtr.op_Explicit(Int32(icon_handle))).Clone()
                     windll.user32.DestroyIcon(icon_handle)
+
+            if self._icon is not None:
+                self.Icon = self._icon
 
             self.closed = window.events.closed
             self._pending_clears = set()
@@ -381,6 +386,21 @@ class BrowserView:
             core_webview = self.browser.webview.CoreWebView2
             process_id = int(core_webview.BrowserProcessId) if core_webview else 0
             self.browser.webview.Dispose()
+
+            # SystemEvents is static and would keep the closed form alive
+            SystemEvents.UserPreferenceChanged -= self.on_system_theme_changed
+            self.HandleCreated -= self.on_handle_created
+            self.Activated -= self.on_activated
+            self.Shown -= self.on_shown
+            self.FormClosed -= self.on_close
+            self.FormClosing -= self.on_closing
+            self.Resize -= self.on_resize
+            self.Move -= self.on_move
+
+            if self._icon is not None:
+                self.Icon = None
+                self._icon.Dispose()
+                self._icon = None
 
             del BrowserView.instances[self.uid]
 
