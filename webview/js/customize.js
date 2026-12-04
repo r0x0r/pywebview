@@ -64,7 +64,7 @@
                 function stopPending() {
                     dragPending = false;
                     window.removeEventListener('mousemove', onPendingMove);
-                    window.removeEventListener('mouseup', stopPending);
+                    window.removeEventListener('mouseup', stopPending, true);
                 }
 
                 function onPendingMove(e) {
@@ -77,7 +77,7 @@
                 }
 
                 window.addEventListener('mousemove', onPendingMove);
-                window.addEventListener('mouseup', stopPending);
+                window.addEventListener('mouseup', stopPending, true);
                 return;
             }
 
