@@ -598,6 +598,66 @@ def set_border_color(hwnd: int, color: int) -> int:
     return dwm_set_window_attribute(hwnd, DWMWA_BORDER_COLOR, color)
 
 
+_WM_NCCALCSIZE = 0x0083
+_WM_NCDESTROY = 0x0082
+_FRAMELESS_SUBCLASS_ID = 0x7077  # arbitrary id for SetWindowSubclass
+
+_SubclassProcType = ctypes.WINFUNCTYPE(
+    ctypes.c_ssize_t,
+    wintypes.HWND,
+    wintypes.UINT,
+    wintypes.WPARAM,
+    wintypes.LPARAM,
+    ctypes.c_size_t,
+    ctypes.c_size_t,
+)
+
+
+class _NCCALCSIZE_PARAMS(ctypes.Structure):
+    _fields_ = [('rgrc', wintypes.RECT * 3), ('lppos', ctypes.c_void_p)]
+
+
+_comctl32 = ctypes.windll.comctl32
+_comctl32.SetWindowSubclass.restype = wintypes.BOOL
+_comctl32.SetWindowSubclass.argtypes = [
+    wintypes.HWND,
+    _SubclassProcType,
+    ctypes.c_size_t,
+    ctypes.c_size_t,
+]
+_comctl32.RemoveWindowSubclass.restype = wintypes.BOOL
+_comctl32.RemoveWindowSubclass.argtypes = [wintypes.HWND, _SubclassProcType, ctypes.c_size_t]
+_comctl32.DefSubclassProc.restype = ctypes.c_ssize_t
+_comctl32.DefSubclassProc.argtypes = [
+    wintypes.HWND,
+    wintypes.UINT,
+    wintypes.WPARAM,
+    wintypes.LPARAM,
+]
+
+
+def _frameless_window_proc(hwnd, msg, wparam, lparam, subclass_id, ref_data):
+    if msg == _WM_NCCALCSIZE and wparam:
+        # Without a caption, Windows draws the top resize border inside the window as a white
+        # strip, unlike the other borders, which DWM keeps invisible. Give it to the client area.
+        # A maximized window extends past the monitor by the border, so it keeps the inset.
+        params = _NCCALCSIZE_PARAMS.from_address(lparam)
+        top = params.rgrc[0].top
+        result = _comctl32.DefSubclassProc(hwnd, msg, wparam, lparam)
+        if not _user32.IsZoomed(hwnd):
+            params.rgrc[0].top = top
+        return result
+
+    if msg == _WM_NCDESTROY:
+        _comctl32.RemoveWindowSubclass(hwnd, _frameless_subclass_proc, subclass_id)
+
+    return _comctl32.DefSubclassProc(hwnd, msg, wparam, lparam)
+
+
+# Shared by all windows and never released, as Windows calls it until the subclass is removed
+_frameless_subclass_proc = _SubclassProcType(_frameless_window_proc)
+
+
 def remove_caption(hwnd: int, resizable: bool, keep_frame: bool = True) -> None:
     """
     Remove the caption from a window while keeping the native resize frame and window commands,
@@ -616,8 +676,17 @@ def remove_caption(hwnd: int, resizable: bool, keep_frame: bool = True) -> None:
             keep |= WS_THICKFRAME
     remove = WS_CAPTION if keep_frame else WS_CAPTION | WS_THICKFRAME
     new_style = (style & ~remove) | keep
+    subclassed = False
 
-    if new_style != style:
+    if new_style & WS_THICKFRAME:
+        # Replacing an existing subclass with the same id and callback is harmless
+        subclassed = _comctl32.SetWindowSubclass(
+            hwnd, _frameless_subclass_proc, _FRAMELESS_SUBCLASS_ID, 0
+        )
+        if not subclassed:
+            _log.debug('Cannot subclass the window, the top border stays visible')
+
+    if new_style != style or subclassed:
         _user32.SetWindowLongW(hwnd, GWL_STYLE, new_style)
         _user32.SetWindowPos(
             hwnd,
