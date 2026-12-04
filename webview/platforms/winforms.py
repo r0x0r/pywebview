@@ -10,7 +10,8 @@ from ctypes import windll
 from platform import machine
 from threading import Event, Semaphore
 
-from webview import FileDialog, WebsiteData, _state, settings, windows
+import webview
+from webview import FileDialog, _state, settings, windows
 from webview._pythonnet import clr
 from webview.menu import Menu, MenuAction, MenuSeparator
 from webview.platforms import win32
@@ -1013,9 +1014,9 @@ def clear_cookies(uid):
     current = next((i for i in instances if i.browser.in_navigation_completed()), None)
     if current:
         # The completion cannot be awaited in a before_load handler, so start the removal and return
-        current.browser.clear_data(WebsiteData.COOKIES, Semaphore(0))
+        current.browser.clear_data(webview.WebsiteData.COOKIES, Semaphore(0))
     else:
-        clear_data(WebsiteData.COOKIES)
+        clear_data(webview.WebsiteData.COOKIES)
 
 
 def clear_data(data):
