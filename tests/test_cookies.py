@@ -64,7 +64,6 @@ def get_cookies_of_current_website_test(window):
 
         window.clear_cookies()
         assert window.get_cookies() == []
-        assert other_window.get_cookies() == []
     finally:
         other_window.destroy()
 

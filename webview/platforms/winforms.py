@@ -1006,8 +1006,15 @@ def create_file_dialog(dialog_type, directory, allow_multiple, save_filename, fi
 
 
 def clear_cookies(uid):
-    i = BrowserView.instances.get(uid)
-    if i:
+    if uid not in BrowserView.instances:
+        return
+
+    instances = list(BrowserView.instances.values())
+    current = next((i for i in instances if i.browser.in_navigation_completed()), None)
+    if current:
+        # The completion cannot be awaited in a before_load handler, so start the removal and return
+        current.browser.clear_data(WebsiteData.COOKIES, Semaphore(0))
+    else:
         clear_data(WebsiteData.COOKIES)
 
 

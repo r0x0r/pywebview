@@ -422,10 +422,13 @@ class WinFormsEdgeChrome(WebView2Core):
     def on_ui_thread(self):
         return self.webview.IsHandleCreated and not self.webview.InvokeRequired
 
-    def raise_if_in_navigation_completed(self, api_name):
+    def in_navigation_completed(self):
         # before_load runs inside NavigationCompleted, and WebView2 does not deliver async results
         # to a message loop nested in one of its own event handlers
-        if self._in_navigation_completed and self.on_ui_thread():
+        return self._in_navigation_completed and self.on_ui_thread()
+
+    def raise_if_in_navigation_completed(self, api_name):
+        if self.in_navigation_completed():
             raise RuntimeError(
                 f'{api_name}() cannot be called from a before_load handler on EdgeChromium. '
                 'Call it from another thread.'

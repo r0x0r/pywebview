@@ -2016,7 +2016,13 @@ def create_file_dialog(
 
 def clear_cookies(uid: str):
     i = BrowserView.instances.get(uid)
-    if i:
+    if not i:
+        return
+
+    if i.window.dispatcher_queue.has_thread_access:
+        # Waiting on the UI thread would block the completion, so start the removal and return
+        i.clear_data(webview.WebsiteData.COOKIES, Semaphore(0))
+    else:
         clear_data(webview.WebsiteData.COOKIES)
 
 
