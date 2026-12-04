@@ -153,9 +153,6 @@ class WinFormsEdgeChrome(WebView2Core):
 
         return result
 
-    def clear_cookies(self):
-        self.webview.CoreWebView2.CookieManager.DeleteAllCookies()
-
     def clear_data(self, data, semaphore):
         WebsiteData = webview.WebsiteData
         kinds = []

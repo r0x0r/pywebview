@@ -61,6 +61,10 @@ def get_cookies_of_current_website_test(window):
         other_cookies = other_window.get_cookies()
         assert len(other_cookies) == 1
         assert 'Domain=localhost' in other_cookies[0].output()
+
+        window.clear_cookies()
+        assert window.get_cookies() == []
+        assert other_window.get_cookies() == []
     finally:
         other_window.destroy()
 
