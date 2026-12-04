@@ -107,6 +107,7 @@
 - `EdgeChromium` Navigate explicitly when loading the current URL, including `about:blank` after HTML content.
 - `EdgeChromium` Fix a crash with a three-digit hex `background_color`, such as `#FFF`. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `EdgeChromium` `GTK` `WinUI3` `window.clear_cookies()` waits until the cookies are removed, so a `get_cookies()` call right after it no longer returns the cleared cookies. [#1752](https://github.com/r0x0r/pywebview/issues/1752)
+- `EdgeChromium` Fix buttons and other controls not responding to clicks in frameless windows with `easy_drag`. The window started to move on every mouse press, which took the mouse capture from the page, so it got no `click` event. The window now starts to move only after the mouse moves more than 5 pixels with the left button held.
 - `GTK` Fix a download not replacing an existing file. The save dialog, also used by `create_file_dialog(FileDialog.SAVE)`, now asks before it replaces a file. Download failures are now logged. [#1909](https://github.com/r0x0r/pywebview/issues/1909)
 - `GTK` Fix request headers modified in a `request_sent` handler sending the page twice, first with the original headers.
 - `GTK` `EdgeChromium` Fix repeated headers, such as `Set-Cookie`, keeping only their last value in `response_received`. Values are now joined with a comma, as on macOS.
