@@ -30,6 +30,7 @@
     function disableTouchEvents() {
         var initialX = 0;
         var initialY = 0;
+        var dragPending = false;
 
         function onMouseMove(ev) {
             var x = ev.screenX - initialX;
@@ -50,7 +51,37 @@
                 return
             }
 
-            if (platform === 'edgechromium' || platform === 'winui3') {
+            if (platform === 'edgechromium') {
+                // The native move loop takes the mouse capture, so the page would get no mouseup
+                // and no click. Start it only once the mouse moves with the button held.
+                if (ev.button !== 0 || dragPending) {
+                    return;
+                }
+                dragPending = true;
+                var startX = ev.screenX;
+                var startY = ev.screenY;
+
+                function stopPending() {
+                    dragPending = false;
+                    window.removeEventListener('mousemove', onPendingMove);
+                    window.removeEventListener('mouseup', stopPending, true);
+                }
+
+                function onPendingMove(e) {
+                    if (!(e.buttons & 1)) {
+                        stopPending();
+                    } else if (Math.abs(e.screenX - startX) > 5 || Math.abs(e.screenY - startY) > 5) {
+                        stopPending();
+                        pywebview._jsApiCallback('pywebviewStartDrag', [], 'drag');
+                    }
+                }
+
+                window.addEventListener('mousemove', onPendingMove);
+                window.addEventListener('mouseup', stopPending, true);
+                return;
+            }
+
+            if (platform === 'winui3') {
                 pywebview._jsApiCallback('pywebviewStartDrag', [], 'drag');
                 return;
             }
