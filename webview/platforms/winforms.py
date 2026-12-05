@@ -10,6 +10,7 @@ from ctypes import windll
 from platform import machine
 from threading import Event, Semaphore
 
+import webview
 from webview import FileDialog, _state, settings, windows
 from webview._pythonnet import clr
 from webview.menu import Menu, MenuAction, MenuSeparator
@@ -158,7 +159,6 @@ if not _is_chromium():
     )
 
 from . import edgechromium as Chromium  # noqa: E402
-from .webview2core import wait_for_cookie_deletion  # noqa: E402
 
 logger.debug('Using WinForms / Chromium')
 renderer = 'edgechromium'
@@ -465,12 +465,6 @@ class BrowserView:
         def evaluate_js(self, script, parse_json):
             result = self.browser.evaluate_js(script, parse_json)
             return result
-
-        def clear_cookies(self):
-            def _clear_cookies():
-                self.browser.clear_cookies()
-
-            self.Invoke(Func[Type](_clear_cookies))
 
         def clear_data(self, data):
             def _clear_data():
@@ -1013,12 +1007,16 @@ def create_file_dialog(dialog_type, directory, allow_multiple, save_filename, fi
 
 
 def clear_cookies(uid):
-    i = BrowserView.instances.get(uid)
+    if uid not in BrowserView.instances:
+        return
 
-    if i:
-        i.clear_cookies()
-        if not i.closed.is_set():
-            wait_for_cookie_deletion(i.get_cookies)
+    instances = list(BrowserView.instances.values())
+    current = next((i for i in instances if i.browser.in_navigation_completed()), None)
+    if current:
+        # The completion cannot be awaited in a before_load handler, so start the removal and return
+        current.browser.clear_data(webview.WebsiteData.COOKIES, Semaphore(0))
+    else:
+        clear_data(webview.WebsiteData.COOKIES)
 
 
 def clear_data(data):

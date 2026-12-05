@@ -115,7 +115,7 @@ from webview import (
     settings as webview_settings,
 )
 from webview.menu import Menu, MenuAction, MenuSeparator
-from webview.platforms.webview2core import CANCEL_REQUEST, WebView2Core, wait_for_cookie_deletion
+from webview.platforms.webview2core import CANCEL_REQUEST, WebView2Core
 from webview.platforms.win32 import (
     GWL_EXSTYLE,
     WS_EX_APPWINDOW,
@@ -518,9 +518,6 @@ class WinUI3EdgeChrome(WebView2Core):
 
         for semaphore in semaphores:
             semaphore.release()
-
-    def clear_cookies(self):
-        self.webview.core_webview2.cookie_manager.delete_all_cookies()
 
     def clear_data(self, data, semaphore: Semaphore):
         WebsiteData = webview.WebsiteData
@@ -1364,10 +1361,6 @@ class BrowserView:
             self.window.title = title
 
         @invoke_on_ui_thread
-        def clear_cookies(self):
-            self.browser.clear_cookies()
-
-        @invoke_on_ui_thread
         def clear_data(self, data, semaphore: Semaphore):
             self.browser.clear_data(data, semaphore)
 
@@ -2023,10 +2016,14 @@ def create_file_dialog(
 
 def clear_cookies(uid: str):
     i = BrowserView.instances.get(uid)
-    if i:
-        i.clear_cookies()
-        # A closed window has no instance, so get_cookies() returns None and the wait ends
-        wait_for_cookie_deletion(lambda: get_cookies(uid))
+    if not i:
+        return
+
+    if i.window.dispatcher_queue.has_thread_access:
+        # Waiting on the UI thread would block the completion, so start the removal and return
+        i.clear_data(webview.WebsiteData.COOKIES, Semaphore(0))
+    else:
+        clear_data(webview.WebsiteData.COOKIES)
 
 
 def clear_data(data):
