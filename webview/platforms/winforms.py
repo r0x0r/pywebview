@@ -928,10 +928,12 @@ def create_window(window):
 
 def set_title(title, uid):
     def _set_title():
-        i.Text = title
-        # WinForms recomputes the window styles when the title changes to or from empty
         if i.pywebview_window.frameless:
-            i.apply_frameless_style()
+            # Setting Text to or from empty makes WinForms add the caption back and resize the
+            # window to keep its client size. A maximized window then restores to that size.
+            windll.user32.SetWindowTextW(i.Handle.ToInt32(), title)
+        else:
+            i.Text = title
 
     i = BrowserView.instances.get(uid)
 

@@ -139,6 +139,8 @@ _user32.ShowWindow.restype = wintypes.BOOL
 _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 _user32.MonitorFromRect.restype = wintypes.HANDLE
 _user32.MonitorFromRect.argtypes = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD]
+_user32.MonitorFromWindow.restype = wintypes.HANDLE
+_user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 _user32.GetMonitorInfoW.restype = wintypes.BOOL
 _user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
 _user32.EnumDisplaySettingsW.restype = wintypes.BOOL
@@ -599,6 +601,7 @@ def set_border_color(hwnd: int, color: int) -> int:
 
 
 _WM_NCCALCSIZE = 0x0083
+_WM_GETMINMAXINFO = 0x0024
 _WM_NCDESTROY = 0x0082
 _FRAMELESS_SUBCLASS_ID = 0x7077  # arbitrary id for SetWindowSubclass
 
@@ -615,6 +618,16 @@ _SubclassProcType = ctypes.WINFUNCTYPE(
 
 class _NCCALCSIZE_PARAMS(ctypes.Structure):
     _fields_ = [('rgrc', wintypes.RECT * 3), ('lppos', ctypes.c_void_p)]
+
+
+class _MINMAXINFO(ctypes.Structure):
+    _fields_ = [
+        ('ptReserved', wintypes.POINT),
+        ('ptMaxSize', wintypes.POINT),
+        ('ptMaxPosition', wintypes.POINT),
+        ('ptMinTrackSize', wintypes.POINT),
+        ('ptMaxTrackSize', wintypes.POINT),
+    ]
 
 
 _comctl32 = ctypes.windll.comctl32
@@ -646,6 +659,23 @@ def _frameless_window_proc(hwnd, msg, wparam, lparam, subclass_id, ref_data):
         result = _comctl32.DefSubclassProc(hwnd, msg, wparam, lparam)
         if not _user32.IsZoomed(hwnd):
             params.rgrc[0].top = top
+        return result
+
+    if msg == _WM_GETMINMAXINFO and _user32.GetWindowLongW(hwnd, GWL_STYLE) & WS_THICKFRAME:
+        # Without a caption, Windows maximizes the window over the taskbar. Limit it to the work
+        # area. Fullscreen windows have no frame and are not limited.
+        result = _comctl32.DefSubclassProc(hwnd, msg, wparam, lparam)
+        info = _MONITORINFO()
+        info.cbSize = ctypes.sizeof(_MONITORINFO)
+        monitor = _user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        if _user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            mmi = _MINMAXINFO.from_address(lparam)
+            border_x, border_y = -mmi.ptMaxPosition.x, -mmi.ptMaxPosition.y
+            work, bounds = info.rcWork, info.rcMonitor
+            mmi.ptMaxPosition.x = work.left - bounds.left - border_x
+            mmi.ptMaxPosition.y = work.top - bounds.top - border_y
+            mmi.ptMaxSize.x = work.right - work.left + 2 * border_x
+            mmi.ptMaxSize.y = work.bottom - work.top + 2 * border_y
         return result
 
     if msg == _WM_NCDESTROY:
