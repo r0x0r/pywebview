@@ -601,9 +601,42 @@ def set_border_color(hwnd: int, color: int) -> int:
 
 
 _WM_NCCALCSIZE = 0x0083
+_WM_NCHITTEST = 0x0084
+_WM_NCPAINT = 0x0085
+_WM_SETCURSOR = 0x0020
+_WM_SYSCOMMAND = 0x0112
+_SC_SIZE = 0xF000
 _WM_GETMINMAXINFO = 0x0024
 _WM_NCDESTROY = 0x0082
+_WM_SIZE = 0x0005
+_HTLEFT = 10
+_HTRIGHT = 11
+_HTTOP = 12
+_HTTOPLEFT = 13
+_HTTOPRIGHT = 14
+_HTBOTTOM = 15
+_HTBOTTOMLEFT = 16
+_HTBOTTOMRIGHT = 17
+# Cursors for the resize border: IDC_SIZEWE, IDC_SIZENS, IDC_SIZENESW and IDC_SIZENWSE
+_RESIZE_CURSORS = {
+    _HTLEFT: 32644,
+    _HTRIGHT: 32644,
+    _HTTOP: 32645,
+    _HTTOPLEFT: 32642,
+    _HTTOPRIGHT: 32643,
+    _HTBOTTOM: 32645,
+    _HTBOTTOMLEFT: 32643,
+    _HTBOTTOMRIGHT: 32642,
+}
+_WS_CHILD = 0x40000000
+_WS_EX_LAYERED = 0x00080000
+_WS_EX_NOREDIRECTIONBITMAP = 0x00200000
+_LWA_ALPHA = 0x2
+_SW_HIDE = 0
+_TOP_BORDER_CLASS = 'pywebview_top_resize_border'
 _FRAMELESS_SUBCLASS_ID = 0x7077  # arbitrary id for SetWindowSubclass
+# Subclass reference data: the window has no resize frame, so the subclass adds a resize border
+_ADD_RESIZE_BORDER = 1
 
 _SubclassProcType = ctypes.WINFUNCTYPE(
     ctypes.c_ssize_t,
@@ -614,6 +647,26 @@ _SubclassProcType = ctypes.WINFUNCTYPE(
     ctypes.c_size_t,
     ctypes.c_size_t,
 )
+
+
+_WndProcType = ctypes.WINFUNCTYPE(
+    ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+)
+
+
+class _WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ('style', wintypes.UINT),
+        ('lpfnWndProc', _WndProcType),
+        ('cbClsExtra', ctypes.c_int),
+        ('cbWndExtra', ctypes.c_int),
+        ('hInstance', wintypes.HINSTANCE),
+        ('hIcon', wintypes.HICON),
+        ('hCursor', wintypes.HANDLE),
+        ('hbrBackground', wintypes.HBRUSH),
+        ('lpszMenuName', wintypes.LPCWSTR),
+        ('lpszClassName', wintypes.LPCWSTR),
+    ]
 
 
 class _NCCALCSIZE_PARAMS(ctypes.Structure):
@@ -647,6 +700,214 @@ _comctl32.DefSubclassProc.argtypes = [
     wintypes.WPARAM,
     wintypes.LPARAM,
 ]
+_user32.GetDpiForWindow.restype = wintypes.UINT
+_user32.GetDpiForWindow.argtypes = [wintypes.HWND]
+_user32.AdjustWindowRectExForDpi.restype = wintypes.BOOL
+_user32.AdjustWindowRectExForDpi.argtypes = [
+    ctypes.POINTER(wintypes.RECT),
+    wintypes.DWORD,
+    wintypes.BOOL,
+    wintypes.DWORD,
+    wintypes.UINT,
+]
+_user32.GetClientRect.restype = wintypes.BOOL
+_user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+_user32.ClientToScreen.restype = wintypes.BOOL
+_user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+_user32.GetWindowDC.restype = wintypes.HDC
+_user32.GetWindowDC.argtypes = [wintypes.HWND]
+_user32.FillRect.restype = ctypes.c_int
+_user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.HBRUSH]
+_user32.LoadCursorW.restype = wintypes.HANDLE
+_user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+_user32.SetCursor.restype = wintypes.HANDLE
+_user32.SetCursor.argtypes = [wintypes.HANDLE]
+_user32.RegisterClassW.restype = wintypes.ATOM
+_user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASSW)]
+_user32.CreateWindowExW.restype = wintypes.HWND
+_user32.CreateWindowExW.argtypes = [
+    wintypes.DWORD,
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    wintypes.DWORD,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.HWND,
+    wintypes.HMENU,
+    wintypes.HINSTANCE,
+    wintypes.LPVOID,
+]
+_user32.DefWindowProcW.restype = ctypes.c_ssize_t
+_user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+_user32.FindWindowExW.restype = wintypes.HWND
+_user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+_user32.GetParent.restype = wintypes.HWND
+_user32.GetParent.argtypes = [wintypes.HWND]
+_user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+_user32.SetLayeredWindowAttributes.argtypes = [
+    wintypes.HWND,
+    wintypes.COLORREF,
+    wintypes.BYTE,
+    wintypes.DWORD,
+]
+_kernel32 = ctypes.windll.kernel32
+_kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+_kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+_gdi32 = ctypes.windll.gdi32
+_gdi32.GetStockObject.restype = wintypes.HGDIOBJ
+_gdi32.GetStockObject.argtypes = [ctypes.c_int]
+_gdi32.ExcludeClipRect.restype = ctypes.c_int
+_gdi32.ExcludeClipRect.argtypes = [
+    wintypes.HDC,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+]
+
+
+def _resize_border_width(hwnd: int) -> int:
+    """Width of the native resize border, as Windows sizes it for a window with WS_THICKFRAME."""
+    rect = wintypes.RECT()
+    _user32.AdjustWindowRectExForDpi(
+        ctypes.byref(rect), WS_THICKFRAME, False, 0, _user32.GetDpiForWindow(hwnd)
+    )
+    return -rect.left
+
+
+def _resize_border_hit_test(hwnd: int, lparam: int) -> int | None:
+    """Hit-test a resize border along the inner edges of the window."""
+    x = ctypes.c_short(lparam & 0xFFFF).value
+    y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+    rect = wintypes.RECT()
+    _user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    border = _resize_border_width(hwnd)
+    left = x < rect.left + border
+    right = x >= rect.right - border
+
+    if y < rect.top + border:
+        return _HTTOPLEFT if left else _HTTOPRIGHT if right else _HTTOP
+    if y >= rect.bottom - border:
+        return _HTBOTTOMLEFT if left else _HTBOTTOMRIGHT if right else _HTBOTTOM
+    if left:
+        return _HTLEFT
+    if right:
+        return _HTRIGHT
+    return None
+
+
+def _paint_resize_border(hwnd: int) -> None:
+    """
+    Paint the resize border added to a transparent window black, which DWM shows as transparent.
+    Windows paints no non-client area for a window without a frame, which leaves it white.
+    """
+    window = wintypes.RECT()
+    _user32.GetWindowRect(hwnd, ctypes.byref(window))
+    client = wintypes.RECT()
+    _user32.GetClientRect(hwnd, ctypes.byref(client))
+    origin = wintypes.POINT()
+    _user32.ClientToScreen(hwnd, ctypes.byref(origin))
+    x, y = origin.x - window.left, origin.y - window.top
+    bounds = wintypes.RECT(0, 0, window.right - window.left, window.bottom - window.top)
+
+    dc = _user32.GetWindowDC(hwnd)
+    try:
+        _gdi32.ExcludeClipRect(dc, x, y, x + client.right, y + client.bottom)
+        _user32.FillRect(dc, ctypes.byref(bounds), _gdi32.GetStockObject(4))  # BLACK_BRUSH
+    finally:
+        _user32.ReleaseDC(hwnd, dc)
+
+
+def _top_border_window_proc(hwnd, msg, wparam, lparam):
+    if msg == _WM_NCHITTEST:
+        return _resize_border_hit_test(hwnd, lparam) or _HTTOP
+
+    if msg == _WM_SETCURSOR:
+        cursor = _RESIZE_CURSORS.get(lparam & 0xFFFF)
+        if cursor is not None:
+            _user32.SetCursor(_user32.LoadCursorW(None, cursor))
+            return 1
+
+    if msg == _WM_NCLBUTTONDOWN and wparam in _RESIZE_CURSORS:
+        # The low bits of SC_SIZE select the edge: WMSZ_TOP (3) to WMSZ_TOPRIGHT (5)
+        _user32.SendMessageW(
+            _user32.GetParent(hwnd), _WM_SYSCOMMAND, _SC_SIZE | (wparam - 9), lparam
+        )
+        return 0
+
+    return _user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+
+# Registered once and never released, as Windows calls it until the class is unregistered
+_top_border_proc = _WndProcType(_top_border_window_proc)
+_top_border_class_registered = False
+
+
+def _create_top_border(hwnd: int) -> None:
+    """
+    Create an invisible child window over the top resize border of a window, which is given to
+    the client area. The web view covers the client area and takes all mouse input there, so the
+    child window takes the input along the top edge and resizes the window.
+    """
+    global _top_border_class_registered
+
+    if _user32.FindWindowExW(hwnd, None, _TOP_BORDER_CLASS, None):
+        return
+
+    instance = _kernel32.GetModuleHandleW(None)
+    if not _top_border_class_registered:
+        window_class = _WNDCLASSW(
+            lpfnWndProc=_top_border_proc, hInstance=instance, lpszClassName=_TOP_BORDER_CLASS
+        )
+        _top_border_class_registered = bool(_user32.RegisterClassW(ctypes.byref(window_class)))
+
+    # A layered window without a redirection bitmap draws nothing, so the web view shows through
+    child = _user32.CreateWindowExW(
+        _WS_EX_LAYERED | _WS_EX_NOREDIRECTIONBITMAP,
+        _TOP_BORDER_CLASS,
+        None,
+        _WS_CHILD,
+        0,
+        0,
+        0,
+        0,
+        hwnd,
+        None,
+        instance,
+        None,
+    )
+    if not child:
+        _log.debug('Cannot create the top resize border, the window cannot be resized from the top')
+        return
+
+    # A layered window receives mouse input only after its attributes are set
+    _user32.SetLayeredWindowAttributes(child, 0, 255, _LWA_ALPHA)
+
+
+def _update_top_border(hwnd: int) -> None:
+    """Fit the top resize border to the window, above the web view. Hide it when maximized."""
+    child = _user32.FindWindowExW(hwnd, None, _TOP_BORDER_CLASS, None)
+    if not child:
+        return
+
+    resizable = _user32.GetWindowLongW(hwnd, GWL_STYLE) & WS_THICKFRAME
+    if not resizable or _user32.IsZoomed(hwnd):
+        _user32.ShowWindow(child, _SW_HIDE)
+        return
+
+    client = wintypes.RECT()
+    _user32.GetClientRect(hwnd, ctypes.byref(client))
+    _user32.SetWindowPos(
+        child,
+        None,  # HWND_TOP
+        0,
+        0,
+        client.right,
+        _resize_border_width(hwnd),
+        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+    )
 
 
 def _frameless_window_proc(hwnd, msg, wparam, lparam, subclass_id, ref_data):
@@ -657,8 +918,46 @@ def _frameless_window_proc(hwnd, msg, wparam, lparam, subclass_id, ref_data):
         params = _NCCALCSIZE_PARAMS.from_address(lparam)
         top = params.rgrc[0].top
         result = _comctl32.DefSubclassProc(hwnd, msg, wparam, lparam)
-        if not _user32.IsZoomed(hwnd):
+        if _user32.IsZoomed(hwnd):
+            return result
+
+        if ref_data == _ADD_RESIZE_BORDER:
+            # The web view covers the client area and takes all mouse input there, so leave a
+            # border outside it
+            border = _resize_border_width(hwnd)
+            params.rgrc[0].left += border
+            params.rgrc[0].top += border
+            params.rgrc[0].right -= border
+            params.rgrc[0].bottom -= border
+        else:
             params.rgrc[0].top = top
+        return result
+
+    if msg == _WM_NCHITTEST and ref_data == _ADD_RESIZE_BORDER and not _user32.IsZoomed(hwnd):
+        hit = _resize_border_hit_test(hwnd, lparam)
+        if hit is not None:
+            return hit
+
+    # Windows shows the resize cursor and starts the resize only for a window with a resize
+    # frame, so do both for the border added to a window without one.
+    if msg == _WM_SETCURSOR and ref_data == _ADD_RESIZE_BORDER:
+        cursor = _RESIZE_CURSORS.get(lparam & 0xFFFF)
+        if cursor is not None:
+            _user32.SetCursor(_user32.LoadCursorW(None, cursor))
+            return 1
+
+    if msg == _WM_NCLBUTTONDOWN and ref_data == _ADD_RESIZE_BORDER and wparam in _RESIZE_CURSORS:
+        # The low bits of SC_SIZE select the edge: WMSZ_LEFT (1) to WMSZ_BOTTOMRIGHT (8)
+        _comctl32.DefSubclassProc(hwnd, _WM_SYSCOMMAND, _SC_SIZE | (wparam - 9), lparam)
+        return 0
+
+    if msg == _WM_NCPAINT and ref_data == _ADD_RESIZE_BORDER:
+        _paint_resize_border(hwnd)
+        return 0
+
+    if msg == _WM_SIZE and ref_data != _ADD_RESIZE_BORDER:
+        result = _comctl32.DefSubclassProc(hwnd, msg, wparam, lparam)
+        _update_top_border(hwnd)
         return result
 
     if msg == _WM_GETMINMAXINFO and _user32.GetWindowLongW(hwnd, GWL_STYLE) & WS_THICKFRAME:
@@ -692,11 +991,12 @@ def remove_caption(hwnd: int, resizable: bool, keep_frame: bool = True) -> None:
     """
     Remove the caption from a window while keeping the native resize frame and window commands,
     so that Windows still handles resizing, snapping, maximizing and minimizing. The border is
-    hidden where DWM supports it; elsewhere it stays visible.
+    hidden where DWM supports it; elsewhere it stays visible. The top resize border is given to
+    the client area, and an invisible child window over it resizes the window from the top.
 
-    :param keep_frame: If False, remove the resize frame too, so the window has no non-client
-        area. DWM then draws no top strip, border, rounded corners or shadow, but Windows no
-        longer resizes or snaps the window from its edges.
+    :param keep_frame: If False, remove the resize frame too. DWM then draws no top strip,
+        border, rounded corners or shadow, and Windows does not snap the window. A resizable
+        window gets an invisible resize border on all sides instead.
     """
     style = _user32.GetWindowLongW(hwnd, GWL_STYLE)
     keep = WS_SYSMENU | WS_MINIMIZEBOX
@@ -708,13 +1008,14 @@ def remove_caption(hwnd: int, resizable: bool, keep_frame: bool = True) -> None:
     new_style = (style & ~remove) | keep
     subclassed = False
 
-    if new_style & WS_THICKFRAME:
+    if resizable:
         # Replacing an existing subclass with the same id and callback is harmless
+        ref_data = 0 if keep_frame else _ADD_RESIZE_BORDER
         subclassed = _comctl32.SetWindowSubclass(
-            hwnd, _frameless_subclass_proc, _FRAMELESS_SUBCLASS_ID, 0
+            hwnd, _frameless_subclass_proc, _FRAMELESS_SUBCLASS_ID, ref_data
         )
         if not subclassed:
-            _log.debug('Cannot subclass the window, the top border stays visible')
+            _log.debug('Cannot subclass the window, the window may not be resizable')
 
     if new_style != style or subclassed:
         _user32.SetWindowLongW(hwnd, GWL_STYLE, new_style)
@@ -727,6 +1028,10 @@ def remove_caption(hwnd: int, resizable: bool, keep_frame: bool = True) -> None:
             0,
             SWP_FRAMECHANGED | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE,
         )
+
+    if subclassed and keep_frame:
+        _create_top_border(hwnd)
+        _update_top_border(hwnd)
 
     actual = _user32.GetWindowLongW(hwnd, GWL_STYLE)
     if actual & remove or (actual & keep) != keep:
