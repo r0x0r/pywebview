@@ -1,0 +1,122 @@
+<img src='/logo-no-text.png' alt='pywebview' style='max-width: 150px; margin: 50px auto 20px auto; display: block'/>
+
+
+# 7.0 is out
+
+_pywebview 7_ is here. This release makes the JS API safe by default, adds a WinUI 3 backend, async support and application events, and drops a few renderers that no longer work. For the complete list of changes, see the [changelog](/CHANGELOG.html).
+
+If you are new to _pywebview_, it is a Python library for building desktop applications with HTML, CSS and Javascript. It does not bundle a browser. It uses the web view that your operating system already has, so your apps stay small. It runs on Windows, macOS, Linux and Android. Install it with
+
+``` bash
+pip install pywebview
+```
+
+## Secure by default
+
+This is the biggest change in 7.0. Until now, every page shown in a window could call your Python API. That is fine when you only show your own files, but it is a problem as soon as a window follows a link to a site you do not control. A page like that could call your API, and with access to a `Window` object it could even load `file://` URLs or run script in other windows.
+
+In 7.0 only pages you trust get the JS API. These are pages you loaded from Python, pages served by the built-in HTTP server, and pages from origins you list in the new `ALLOWED_ORIGINS` setting.
+
+``` python
+webview.settings['ALLOWED_ORIGINS'] = ['https://example.com']
+```
+
+Other related changes:
+
+- `ALLOW_FILE_URLS` is now off by default, so scripts on `file://` pages cannot read other local files.
+- The bridge only calls functions listed in `window.pywebview.api`.
+- `load_url()`, `load_html()`, `expose()`, `evaluate_js()`, `run_js()` and `get_cookies()` can no longer be called from Javascript. Wrap them in your own API function if you need that.
+- Links opened in the system browser are limited to `http`, `https` and `mailto`.
+- The built-in HTTP server rejects requests with an unexpected `Host` header, which closes a DNS rebinding hole.
+
+Most applications that only load their own local files need no changes. If you load remote sites or `file://` pages, read the [migration guide](/guide/migration.html) and the [security guide](/guide/security.html).
+
+## Application events
+
+New events in `webview.events` are not tied to a window. `started` fires when the GUI loop is running and the first window is shown. It also fires when the running application is asked to open files or URLs, for example when a user double-clicks a document or follows a link with your custom URL scheme. `quitting` fires when the application is about to quit and it can cancel quitting.
+
+``` python
+def on_started(info):
+    print(info)
+
+webview.events.started += on_started
+```
+
+If you want only one copy of your application running, pass `single_instance=True` to `webview.start()`. A second launch hands its command line over to the first instance, which comes to the front and receives it in `started`. `webview.has_running_instance()` tells you whether another instance is running.
+
+## Async support
+
+JS API functions, event handlers, state handlers, menu actions and `evaluate_js` callbacks can now be `async` functions. Coroutines run on an asyncio loop that you pass with the `event_loop` parameter of `webview.start()`, or on one that pywebview starts for you.
+
+``` python
+class Api:
+    async def fetch(self, url):
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url)
+        return response.text
+```
+
+Handlers of events that block the window, such as `before_show`, `before_load` and `closing`, must stay regular functions.
+
+## WinUI 3 backend
+
+There is a new Windows backend that hosts WebView2 in WinUI 3. It does not need pythonnet, which makes it the way to run _pywebview_ on platforms where pythonnet is not available, such as Windows on ARM64. Install it with `pip install "pywebview[winui3]"` and select it with `gui='winui3'`. pywebview also falls back to it when WinForms cannot be loaded. It needs Python 3.11 or newer and the Windows App Runtime.
+
+## Cancel requests and clear data
+
+A `request_sent` handler can now cancel a request by returning `False`. Windows, Qt and Android can cancel any request. GTK only cancels navigations and macOS only main frame navigations.
+
+`webview.clear_data()` removes cookies, the HTTP cache and web storage for all windows. You can pick what to remove with the `webview.WebsiteData` flags.
+
+``` python
+webview.clear_data(webview.WebsiteData.CACHE)
+```
+
+## Smaller changes
+
+- `window.minimized` and `window.maximized` report the window state.
+- Console log messages include the log level, and `webview.settings['LOG_FORMAT']` changes their format.
+- Frameless windows on Windows keep the native resize frame, so snapping and resizing from every edge work as they do for any other window.
+- `uv sync` installs the development tools.
+- Many bug fixes, especially on Android, Cocoa and in the DOM API and HTTP server.
+
+## What was removed
+
+- Python 3.10 or newer is now required.
+- The MSHTML renderer is gone. WinForms needs the WebView2 Runtime.
+- The CEF renderer is gone. It supported Python 3.9 at most, so it could not load anyway.
+- The deprecated `OPEN_DIALOG`, `FOLDER_DIALOG`, `SAVE_DIALOG`, `DRAG_REGION_SELECTOR` and `Window.set_window_size()` are removed. Use `webview.FileDialog`, `webview.settings['DRAG_REGION_SELECTOR']` and `Window.resize()`.
+
+## Learn more
+
+Ready to try _pywebview 7_? Start with the [migration guide](/guide/migration.html), then see the [usage guide](/guide/usage.html), [API reference](/api.html) and [examples](/examples).
+
+## Support the project
+
+_pywebview_ continues to be primarily a one-person project, updated when time allows. Your contributions make a real difference! The best way to help is by submitting pull requests - bug fixes are always welcome, and for new features, please create an issue to discuss first. Check out the [contributing guide](/contributing) to get started.
+
+If _pywebview_ has been useful for your projects and you'd like to see continued development, consider sponsoring the project. Companies can become sponsors to gain exposure and connect with the Python developer community.
+
+<div class="center spc-l spc-vertical">
+	<a href="https://github.com/sponsors/r0x0r">
+		<img src='/github_sponsor_button.png' alt='Sponsor on Github' style="max-width: 250px"/>
+	</a>
+</div>
+
+<div class="center spc-l spc-vertical">
+	<a href="https://opencollective.com/pywebview/donate" target="_blank">
+		<img src="https://opencollective.com/pywebview/donate/button@2x.png?color=blue" width=300 />
+	</a>
+</div>
+
+<div class="center spc-l spc-vertical">
+	<a href="https://www.patreon.com/bePatron?u=13226105" data-patreon-widget-type="become-patron-button">
+		<img src='https://c5.patreon.com/external/logo/become_a_patron_button.png' alt='Become a Patron!'/>
+	</a>
+</div>
+
+<div class="center spc-l spc-vertical">
+	<a href="http://bit.ly/2eg2Z5P" target="_blank">
+		<img src="/paypal.png"/>
+	</a>
+</div>

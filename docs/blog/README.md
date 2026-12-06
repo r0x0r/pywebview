@@ -2,6 +2,12 @@
 # Blog
 
 
+### <span class="date">2026-12-06</span> pywebview 7
+
+_pywebview 7_ makes the JS API secure by default and adds a WinUI 3 backend, async support and application events.<br/>
+[Read more](/blog/pywebview7.html)
+
+
 ### <span class="date">2025-08-08</span> pywebview 6
 
 Another major installment with _pywebview 6_ featuring new state management, network event handling and window specific menus.<br/>
