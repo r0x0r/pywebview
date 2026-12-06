@@ -3,7 +3,7 @@
 
 # 7.0 is out
 
-_pywebview 7_ is here. This release makes the JS API safe by default, adds a WinUI 3 backend, async support and application events, and drops a few renderers that no longer work. For the complete list of changes, see the [changelog](/CHANGELOG.html).
+_pywebview 7_ is here. This release makes the JS API safe by default, adds a WinUI 3 backend, async support and application events, and drops a few renderers that no longer work. This is a major release with breaking changes, so please read the [migration guide](/guide/migration.html) before you upgrade. For the complete list of changes, see the [changelog](/CHANGELOG.html).
 
 If you are new to _pywebview_, it is a Python library for building desktop applications with HTML, CSS and Javascript. It does not bundle a browser. It uses the web view that your operating system already has, so your apps stay small. It runs on Windows, macOS, Linux and Android. Install it with
 
@@ -21,15 +21,7 @@ In 7.0 only pages you trust get the JS API. These are pages you loaded from Pyth
 webview.settings['ALLOWED_ORIGINS'] = ['https://example.com']
 ```
 
-Other related changes:
-
-- `ALLOW_FILE_URLS` is now off by default, so scripts on `file://` pages cannot read other local files.
-- The bridge only calls functions listed in `window.pywebview.api`.
-- `load_url()`, `load_html()`, `expose()`, `evaluate_js()`, `run_js()` and `get_cookies()` can no longer be called from Javascript. Wrap them in your own API function if you need that.
-- Links opened in the system browser are limited to `http`, `https` and `mailto`.
-- The built-in HTTP server rejects requests with an unexpected `Host` header, which closes a DNS rebinding hole.
-
-Most applications that only load their own local files need no changes. If you load remote sites or `file://` pages, read the [migration guide](/guide/migration.html) and the [security guide](/guide/security.html).
+Most applications that only load their own local files need no changes. If you load remote sites or `file://` pages, see [breaking changes](#breaking-changes) below and the [security guide](/guide/security.html).
 
 ## Application events
 
@@ -80,9 +72,17 @@ webview.clear_data(webview.WebsiteData.CACHE)
 - `uv sync` installs the development tools.
 - Many bug fixes, especially on Android, Cocoa and in the DOM API and HTTP server.
 
-## What was removed
+## Breaking changes
 
-- Python 3.10 or newer is now required.
+Upgrading from 6.x may require changes in your application. The [migration guide](/guide/migration.html) has a checklist and explains each change. In short:
+
+- Pages that are not loaded from Python and are not listed in `ALLOWED_ORIGINS` do not get the JS API. This includes pages the window reaches through links or redirects.
+- `ALLOW_FILE_URLS` is off by default. On Qt, `file://` pages need it to load their own scripts, styles and images.
+- `load_url()`, `load_html()`, `expose()`, `evaluate_js()`, `run_js()` and `get_cookies()` cannot be called from Javascript.
+- The bridge only calls functions listed in `window.pywebview.api`. Hand-built bridge messages no longer work.
+- Links opened in the system browser are limited to `http`, `https` and `mailto`.
+- Window moves requested by a page are only accepted for frameless windows.
+- Python 3.10 or newer is required.
 - The MSHTML renderer is gone. WinForms needs the WebView2 Runtime.
 - The CEF renderer is gone. It supported Python 3.9 at most, so it could not load anyway.
 - The deprecated `OPEN_DIALOG`, `FOLDER_DIALOG`, `SAVE_DIALOG`, `DRAG_REGION_SELECTOR` and `Window.set_window_size()` are removed. Use `webview.FileDialog`, `webview.settings['DRAG_REGION_SELECTOR']` and `Window.resize()`.
