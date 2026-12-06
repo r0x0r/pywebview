@@ -3,7 +3,7 @@
 
 # 7.0 is out
 
-_pywebview 7_ is here. This release makes the JS API safe by default, adds a WinUI 3 backend, async support and application events, and drops a few renderers that no longer work. This is a major release with breaking changes, so please read the [migration guide](/guide/migration.html) before you upgrade. For the complete list of changes, see the [changelog](/CHANGELOG.html).
+_pywebview 7_ is here, and it is the biggest release to date. It makes the JS API safe by default, adds a WinUI 3 backend, async support and application events, and drops a few renderers that no longer work. It also fixes a large number of bugs and makes behaviour more consistent across platforms. This is a major release with breaking changes, so please read the [migration guide](/guide/migration.html) before you upgrade. For the complete list of changes, see the [changelog](/CHANGELOG.html).
 
 If you are new to _pywebview_, it is a Python library for building desktop applications with HTML, CSS and Javascript. It does not bundle a browser. It uses the web view that your operating system already has, so your apps stay small. It runs on Windows, macOS, Linux and Android. Install it with
 
@@ -71,6 +71,18 @@ webview.clear_data(webview.WebsiteData.CACHE)
 - Frameless windows on Windows keep the native resize frame, so snapping and resizing from every edge work as they do for any other window.
 - `uv sync` installs the development tools.
 - Many bug fixes, especially on Android, Cocoa and in the DOM API and HTTP server.
+
+## Fixes and consistency across platforms
+
+A big part of this release is not new features but work on things that were broken or behaved differently depending on the platform. There are dozens of bug fixes, with most of them on Android, Cocoa, the DOM API and the built-in HTTP server.
+
+The most important ones are the deadlock fixes. Calling a pywebview API such as `evaluate_js()`, `get_cookies()`, `window.width` or a dialog from a blocking event handler (`closing`, `before_show` or `before_load`) could hang the application. The GUI loop now keeps running while such a call waits for its result. Calling `evaluate_js()` when the window closes before the script returns no longer hangs forever either.
+
+The same goes for platform differences. For example, `maximize()` and `restore()` now work and fire events on macOS, unsupported methods on Android log a warning instead of raising an error, and `clear_cookies()` waits until the cookies are gone on every backend.
+
+## Built with agent coding
+
+_pywebview_ is still a solo project, and a release of this size would not have been possible for one person in a reasonable time without AI coding agents. I used them for much of the work: going through the platform backends to find differences, tracking down races and deadlocks, writing fixes and tests, and keeping the documentation in step. I decided what goes in and reviewed the changes, but agents did a lot of the heavy lifting. Without them, many of these long-standing issues would still be open.
 
 ## Breaking changes
 
