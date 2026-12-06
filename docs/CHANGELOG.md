@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 7.0
+
+_Released on XX/12/2026_
 
 ### 💔 BREAKING CHANGES
 
