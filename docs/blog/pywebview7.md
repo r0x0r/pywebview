@@ -34,6 +34,8 @@ def on_started(info):
 webview.events.started += on_started
 ```
 
+## Single instance applications
+
 If you want only one copy of your application running, pass `single_instance=True` to `webview.start()`. A second launch hands its command line over to the first instance, which comes to the front and receives it in `started`. `webview.has_running_instance()` tells you whether another instance is running.
 
 ## Async support
@@ -52,7 +54,7 @@ Handlers of events that block the window, such as `before_show`, `before_load` a
 
 ## WinUI 3 backend
 
-There is a new Windows backend that hosts WebView2 in WinUI 3. It does not need pythonnet, which makes it the way to run _pywebview_ on platforms where pythonnet is not available, such as Windows on ARM64. Install it with `pip install "pywebview[winui3]"` and select it with `gui='winui3'`. pywebview also falls back to it when WinForms cannot be loaded. It needs Python 3.11 or newer and the Windows App Runtime.
+There is a new modern Windows backend that hosts WebView2 in WinUI 3 and does not need pythonnet. Install it with `pip install "pywebview[winui3]"` and select it with `gui='winui3'`. pywebview also falls back to it when WinForms cannot be loaded. WinUI 3 needs Python 3.11 or newer and the Windows App Runtime.
 
 ## Cancel requests and clear data
 
@@ -80,9 +82,6 @@ The most important ones are the deadlock fixes. Calling a pywebview API such as 
 
 The same goes for platform differences. For example, `maximize()` and `restore()` now work and fire events on macOS, unsupported methods on Android log a warning instead of raising an error, and `clear_cookies()` waits until the cookies are gone on every backend.
 
-## Built with agent coding
-
-_pywebview_ is still a solo project, and a release of this size would not have been possible for one person in a reasonable time without AI coding agents. I used them for much of the work: going through the platform backends to find differences, tracking down races and deadlocks, writing fixes and tests, and keeping the documentation in step. I decided what goes in and reviewed the changes, but agents did a lot of the heavy lifting. Without them, many of these long-standing issues would still be open.
 
 ## Breaking changes
 
