@@ -310,6 +310,9 @@ class TestCreateCookie:
         cookie = create_cookie('prefs="a; Secure=; HttpOnly=; b"; Path=/')
         assert cookie.value == 'a; Secure=; HttpOnly=; b'
         assert cookie.secure is False and cookie.httponly is False
+        cookie = create_cookie('prefs="a\\"; Secure=; b"; HttpOnly=')
+        assert cookie.value == 'a"; Secure=; b'
+        assert cookie.secure is False and cookie.httponly is True
 
     def test_unparsable_cookie_is_empty(self):
         """An unparsable cookie is empty and raises a clear error on attribute access."""
