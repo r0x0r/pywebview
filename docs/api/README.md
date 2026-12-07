@@ -798,7 +798,7 @@ Return a list of all the cookies set for the current website. The list includes 
 * `path` - cookie path
 * `secure` - `True` if the cookie is sent only over HTTPS
 * `httponly` - `True` if the cookie is hidden from JavaScript
-* `samesite` - `'strict'`, `'lax'`, `'none'`, or `None` if the platform does not report it
+* `samesite` - the SameSite policy the browser engine applies: `'strict'`, `'lax'` or `'none'`, or `None` if the platform does not report it. For a cookie set without SameSite, WebKit (Cocoa) reports `'none'` and Chromium (EdgeChromium, WinUI3) reports `'lax'`.
 * `expires` - expiry time as a timezone-aware `datetime`, or `None` if not set
 * `max_age` - lifetime in seconds, or `None` if not set. GTK and Qt can report this instead of `expires`.
 

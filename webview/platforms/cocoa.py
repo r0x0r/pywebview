@@ -1149,7 +1149,7 @@ class BrowserView:
                     else None,
                     'secure': c.isSecure(),
                     'httponly': c.isHTTPOnly(),
-                    'samesite': c.SameSitePolicy(),
+                    'samesite': c.sameSitePolicy(),
                 }
 
                 cookie = create_cookie(data)
