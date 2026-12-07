@@ -288,6 +288,15 @@ class TestCreateCookie:
         assert cookie.expires is None
         assert create_cookie(self._cookie_dict(None)).max_age is None
 
+    def test_cookie_invalid_samesite(self):
+        """An unrecognised SameSite value is reported as None."""
+        assert create_cookie('foo=bar; SameSite=invalid').samesite is None
+
+    def test_cookie_expiry_without_timezone(self):
+        """An expiry without a timezone is treated as UTC, so it compares with aware datetimes."""
+        cookie = create_cookie('sid=abc; Expires="Wed Oct 21 07:28:00 2026"')
+        assert cookie.expires == datetime(2026, 10, 21, 7, 28, tzinfo=timezone.utc)
+
     def test_unparsable_cookie_is_empty(self):
         """An unparsable cookie is empty and raises a clear error on attribute access."""
         cookie = create_cookie('bad name=1; Path=/')

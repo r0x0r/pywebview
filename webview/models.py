@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from copy import copy
-from datetime import datetime
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from http.cookies import Morsel, SimpleCookie
 from typing import Any
@@ -93,10 +93,12 @@ class Cookie(SimpleCookie):
         if not isinstance(raw, str) or not raw:
             return None
         try:
-            return parsedate_to_datetime(raw)
+            expires = parsedate_to_datetime(raw)
         except (TypeError, ValueError):
             logger.debug(f'Cannot parse cookie expiry {raw}')
             return None
+        # A date without a timezone is treated as UTC, as HTTP dates are
+        return expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)
 
     def __repr__(self) -> str:
         if not self:
