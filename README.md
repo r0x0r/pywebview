@@ -35,7 +35,7 @@ Explore _pywebview_ further by reading [documentation](https://pywebview.flowrl.
 
 ## Sponsors
 
-[![TestMu AI Sponsor](https://raw.githubusercontent.com/r0x0r/pywebview/master/assets/testmuai.svg)](https://www.testmuai.com/?utm_medium=sponsor&utm_source=pywebview)
+[![TestMu AI Sponsor](https://raw.githubusercontent.com/r0x0r/pywebview/master/assets/testmuai.png)](https://www.testmuai.com/?utm_medium=sponsor&utm_source=pywebview)
 
 
 ## Code Contributors
