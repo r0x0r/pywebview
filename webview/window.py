@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from enum import Flag, auto
 from functools import wraps
 from threading import Event as ThreadingEvent
-from threading import Lock
+from threading import Lock, current_thread, main_thread
 from typing import Any, Concatenate, TypeAlias, TypeVar
 from urllib.parse import unquote, urljoin
 from uuid import uuid1
@@ -59,16 +59,19 @@ def _api_call(
         def wrapper(self: Window, *args: P.args, **kwargs: P.kwargs) -> T:
             event = getattr(self.events, event_type)
 
-            if not event.is_set() and in_blocking_handler():
-                # A blocking handler holds up the very events being waited for (before_show
-                # runs before shown, before_load before loaded), so it calls through to the
-                # backend directly.
-                if needs_page:
-                    raise WebViewException(
-                        f'{function.__name__}() cannot be called before the page has loaded'
-                    )
-            elif not event.wait(20):
-                raise WebViewException('Main window failed to start')
+            if not event.is_set():
+                if in_blocking_handler():
+                    # A blocking handler holds up the very events being waited for (before_show
+                    # runs before shown, before_load before loaded), so it calls through to the
+                    # backend directly.
+                    if needs_page:
+                        raise WebViewException(
+                            f'{function.__name__}() cannot be called before the page has loaded'
+                        )
+                elif self.gui is None and current_thread() is main_thread():
+                    raise WebViewException('GUI is not initialized')
+                elif not event.wait(20):
+                    raise WebViewException('Main window failed to start')
 
             if self.gui is None:
                 raise WebViewException('GUI is not initialized')

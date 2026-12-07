@@ -877,6 +877,51 @@ class TestWindowApiCall:
         with pytest.raises(WebViewException, match='GUI is not initialized'):
             window.show()
 
+    @pytest.mark.parametrize('method, args', [('show', ()), ('evaluate_js', ('1 + 1',))])
+    def test_raises_immediately_before_start_on_main_thread(self, monkeypatch, method, args):
+        window = webview.create_window('Before start')
+        event = window.events.loaded if method == 'evaluate_js' else window.events.shown
+        wait = Mock(side_effect=AssertionError('event.wait should not be called'))
+        monkeypatch.setattr(event, 'wait', wait)
+
+        with pytest.raises(WebViewException, match='GUI is not initialized'):
+            getattr(window, method)(*args)
+        wait.assert_not_called()
+
+    def test_background_thread_waits_for_event(self, monkeypatch):
+        window = webview.create_window('Background wait')
+        waiting = threading.Event()
+        done = threading.Event()
+        errors = []
+        orig_wait = window.events.shown.wait
+
+        def track_wait(timeout=None):
+            waiting.set()
+            return orig_wait(timeout)
+
+        monkeypatch.setattr(window.events.shown, 'wait', track_wait)
+
+        def worker():
+            try:
+                window.show()
+            except Exception as e:
+                errors.append(e)
+            finally:
+                done.set()
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        assert waiting.wait(2)
+        assert not done.is_set()
+
+        window.gui = Mock()
+        window.events.shown.set()
+        thread.join(timeout=2)
+
+        assert done.is_set()
+        assert errors == []
+        window.gui.show.assert_called_once_with(window.uid)
+
     def test_raises_when_the_event_times_out(self, monkeypatch):
         window = webview.create_window('Timeout')
         window.gui = Mock()
