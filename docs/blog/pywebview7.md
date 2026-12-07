@@ -56,6 +56,14 @@ Handlers of events that block the window, such as `before_show`, `before_load` a
 
 There is a new modern Windows backend that hosts WebView2 in WinUI 3 and does not need pythonnet. Install it with `pip install "pywebview[winui3]"` and select it with `gui='winui3'`. pywebview also falls back to it when WinForms cannot be loaded. WinUI 3 needs Python 3.11 or newer and the Windows App Runtime.
 
+## Windows improvements
+
+Transparent windows on Windows have been a problem for a long time. They worked on some systems and not on others, and they could turn opaque after a theme change or after locking and unlocking the PC. In 7.0 transparency is built on the documented DWM per-pixel transparency instead, so I hope this long-standing issue is finally fixed. Transparent windows can also be resized now.
+
+The DPI and scaling logic has been reworked once more. Screen positions and sizes are reported in logical pixels, as documented, `screen.scale` is correct before `webview.start()` and windows created with `screen=` are centered in the right place on scaled displays.
+
+If you still see a transparency or scaling problem on your setup, please [open an issue](https://github.com/r0x0r/pywebview/issues).
+
 ## Cancel requests and clear data
 
 A `request_sent` handler can now cancel a request by returning `False`. Windows, Qt and Android can cancel any request. GTK only cancels navigations and macOS only main frame navigations.
