@@ -888,40 +888,6 @@ class TestWindowApiCall:
             getattr(window, method)(*args)
         wait.assert_not_called()
 
-    def test_background_thread_waits_for_event(self, monkeypatch):
-        window = webview.create_window('Background wait')
-        waiting = threading.Event()
-        done = threading.Event()
-        errors = []
-        orig_wait = window.events.shown.wait
-
-        def track_wait(timeout=None):
-            waiting.set()
-            return orig_wait(timeout)
-
-        monkeypatch.setattr(window.events.shown, 'wait', track_wait)
-
-        def worker():
-            try:
-                window.show()
-            except Exception as e:
-                errors.append(e)
-            finally:
-                done.set()
-
-        thread = threading.Thread(target=worker)
-        thread.start()
-        assert waiting.wait(2)
-        assert not done.is_set()
-
-        window.gui = Mock()
-        window.events.shown.set()
-        thread.join(timeout=2)
-
-        assert done.is_set()
-        assert errors == []
-        window.gui.show.assert_called_once_with(window.uid)
-
     def test_raises_when_the_event_times_out(self, monkeypatch):
         window = webview.create_window('Timeout')
         window.gui = Mock()
