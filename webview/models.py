@@ -70,7 +70,8 @@ class Cookie(SimpleCookie):
     @property
     def samesite(self) -> str | None:
         """SameSite policy in lowercase ('strict', 'lax' or 'none'), or None if not reported."""
-        return str(self._morsel['samesite']).lower() or None
+        policy = str(self._morsel['samesite']).lower()
+        return policy if policy in ('strict', 'lax', 'none') else None
 
     @property
     def max_age(self) -> int | None:
