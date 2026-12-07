@@ -877,6 +877,17 @@ class TestWindowApiCall:
         with pytest.raises(WebViewException, match='GUI is not initialized'):
             window.show()
 
+    @pytest.mark.parametrize('method, args', [('show', ()), ('evaluate_js', ('1 + 1',))])
+    def test_raises_immediately_before_start_on_main_thread(self, monkeypatch, method, args):
+        window = webview.create_window('Before start')
+        event = window.events.loaded if method == 'evaluate_js' else window.events.shown
+        wait = Mock(side_effect=AssertionError('event.wait should not be called'))
+        monkeypatch.setattr(event, 'wait', wait)
+
+        with pytest.raises(WebViewException, match='GUI is not initialized'):
+            getattr(window, method)(*args)
+        wait.assert_not_called()
+
     def test_raises_when_the_event_times_out(self, monkeypatch):
         window = webview.create_window('Timeout')
         window.gui = Mock()
