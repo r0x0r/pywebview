@@ -42,7 +42,11 @@ class Cookie(SimpleCookie):
         # Browsers apply a flag whenever the attribute is present.
         if isinstance(rawdata, str) and len(self) == 1:
             morsel = self._morsel
-            for attribute in rawdata.split(';')[1:]:
+            # Scan only the attributes after the value, which can be quoted and hold semicolons
+            rest = rawdata.partition('=')[2].lstrip()
+            if not rest.startswith(morsel.coded_value):
+                return
+            for attribute in rest[len(morsel.coded_value) :].split(';')[1:]:
                 key = attribute.partition('=')[0].strip().lower()
                 if key in ('secure', 'httponly') and morsel[key] == '':
                     morsel[key] = True
