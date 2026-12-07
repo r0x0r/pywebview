@@ -36,6 +36,17 @@ class Cookie(SimpleCookie):
     one cookie, with typed read-only access to the cookie's name, value and attributes.
     """
 
+    def load(self, rawdata: Any) -> None:
+        super().load(rawdata)
+        # SimpleCookie keeps the value of a flag attribute, so 'Secure=' reads as not set.
+        # Browsers apply a flag whenever the attribute is present.
+        if isinstance(rawdata, str) and len(self) == 1:
+            morsel = self._morsel
+            for attribute in rawdata.split(';')[1:]:
+                key = attribute.partition('=')[0].strip().lower()
+                if key in ('secure', 'httponly') and morsel[key] == '':
+                    morsel[key] = True
+
     @property
     def _morsel(self) -> Morsel:
         try:

@@ -16,6 +16,7 @@ import pytest
 import webview
 from webview import util
 from webview.errors import SecurityException, WebViewException
+from webview.models import Cookie
 from webview.util import (
     _TOKEN,
     create_cookie,
@@ -296,6 +297,15 @@ class TestCreateCookie:
         """An expiry without a timezone is treated as UTC, so it compares with aware datetimes."""
         cookie = create_cookie('sid=abc; Expires="Wed Oct 21 07:28:00 2026"')
         assert cookie.expires == datetime(2026, 10, 21, 7, 28, tzinfo=timezone.utc)
+
+    def test_cookie_flags_with_empty_value(self):
+        """Secure and HttpOnly apply whenever the attribute is present, even with an empty value."""
+        header = 'sid=abc; Secure=; HttpOnly=; Path=/'
+        cookie = Cookie()
+        cookie.load(header)  # as Android loads raw headers
+        for cookie in (create_cookie(header), cookie):
+            assert cookie.secure is True and cookie.httponly is True
+        assert create_cookie('sid=abc; Path=/').secure is False
 
     def test_unparsable_cookie_is_empty(self):
         """An unparsable cookie is empty and raises a clear error on attribute access."""
