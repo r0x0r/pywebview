@@ -29,6 +29,7 @@ from webview.event import Event, EventContainer, in_blocking_handler
 from webview.guilib import GUIType, initialize
 from webview.localization import original_localization
 from webview.menu import Menu
+from webview.models import Cookie
 from webview.screen import Screen
 from webview.util import (
     _TOKEN,
@@ -62,6 +63,8 @@ __all__ = (
     'JavascriptException',
     'SecurityException',
     'WebViewException',
+    # from models
+    'Cookie',
     # from screen
     'Screen',
     # from window

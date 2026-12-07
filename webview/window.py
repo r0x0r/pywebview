@@ -19,6 +19,7 @@ from webview.errors import JavascriptException, SecurityException, WebViewExcept
 from webview.event import Event, EventContainer, in_blocking_handler
 from webview.localization import original_localization
 from webview.menu import Menu
+from webview.models import Cookie
 from webview.screen import Screen
 from webview.state import State
 from webview.util import (
@@ -380,11 +381,14 @@ class Window:
 
     @_protected
     @_api_call('loaded', needs_page=True)
-    def get_cookies(self):
+    def get_cookies(self) -> list[Cookie]:
         """
         Get cookies for the current website
+
+        :return: list of Cookie objects, one per cookie. Cookie is a SimpleCookie subclass.
         """
-        return self.gui.get_cookies(self.uid)
+        # Skip cookies that the backend could not parse
+        return [cookie for cookie in self.gui.get_cookies(self.uid) if cookie]
 
     @_loaded_call
     def get_current_url(self) -> str | None:

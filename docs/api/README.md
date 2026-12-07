@@ -790,7 +790,24 @@ Expose a Python function or functions to JS API. Functions are exposed as `windo
 window.get_cookies()
 ```
 
-Return a list of all the cookies set for the current website (as [SimpleCookie](https://docs.python.org/3/library/http.cookies.html)). The list includes `HttpOnly` cookies, which Javascript cannot read. `get_cookies` cannot be called from Javascript, even if the window is reachable through `js_api`.
+Return a list of all the cookies set for the current website. The list includes `HttpOnly` cookies, which Javascript cannot read. Each item is a `webview.Cookie`, which holds one cookie. `Cookie` is a subclass of [SimpleCookie](https://docs.python.org/3/library/http.cookies.html), so code written for `SimpleCookie` keeps working. It also has these read-only attributes:
+
+* `name` - cookie name
+* `value` - cookie value, as the browser stores it
+* `domain` - cookie domain, as the platform reports it. Some platforms add a leading dot.
+* `path` - cookie path
+* `secure` - `True` if the cookie is sent only over HTTPS
+* `httponly` - `True` if the cookie is hidden from JavaScript
+* `samesite` - `'strict'`, `'lax'`, `'none'`, or `None` if the platform does not report it
+* `expires` - expiry time as a timezone-aware `datetime`, or `None` if not set
+* `max_age` - lifetime in seconds, or `None` if not set. GTK and Qt can report this instead of `expires`.
+
+``` python
+for cookie in window.get_cookies():
+    print(cookie.name, cookie.value, cookie.expires)
+```
+
+`get_cookies` cannot be called from Javascript, even if the window is reachable through `js_api`.
 
 ### window.get_current_url
 

@@ -5,6 +5,8 @@ import os
 import re
 import sys
 import threading
+from datetime import datetime, timezone
+from http.cookies import SimpleCookie
 from queue import Empty, Queue
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
@@ -250,6 +252,48 @@ class TestCreateCookie:
         cookie = create_cookie(data)
         output = cookie['foo'].output()
         assert 'samesite=lax' in output.lower()
+
+    def test_cookie_attributes(self):
+        """Cookie stays a SimpleCookie and exposes typed attributes."""
+        data = self._cookie_dict('Wed, 21 Oct 2026 07:28:00 GMT')
+        data.update(secure=True, httponly=True, samesite='Lax')
+        cookie = create_cookie(data)
+
+        assert isinstance(cookie, SimpleCookie)
+        assert cookie['foo'].value == 'bar'
+        assert (cookie.name, cookie.value) == ('foo', 'bar')
+        assert (cookie.domain, cookie.path) == ('example.com', '/')
+        assert cookie.secure and cookie.httponly
+        assert cookie.samesite == 'lax'
+        assert cookie.expires == datetime(2026, 10, 21, 7, 28, tzinfo=timezone.utc)
+
+    def test_cookie_attribute_defaults(self):
+        """A session cookie without flags reports None and False, not empty strings."""
+        cookie = create_cookie(self._cookie_dict(None))
+        assert cookie.expires is None
+        assert cookie.samesite is None
+        assert cookie.secure is False and cookie.httponly is False
+
+    def test_cookie_from_set_cookie_header(self):
+        header = 'testJson={"key":"value"}; Path=/; Secure; expires=Thu, 18 Dec 2133 12:00:00 GMT'
+        cookie = create_cookie(header)
+        assert cookie.value == '{"key":"value"}'
+        assert cookie.secure is True
+        assert cookie.expires.year == 2133
+
+    def test_cookie_max_age(self):
+        """GTK and Qt can report Max-Age without an expiry."""
+        cookie = create_cookie('foo=bar; Max-Age=3600; Path=/')
+        assert cookie.max_age == 3600
+        assert cookie.expires is None
+        assert create_cookie(self._cookie_dict(None)).max_age is None
+
+    def test_unparsable_cookie_is_empty(self):
+        """An unparsable cookie is empty and raises a clear error on attribute access."""
+        cookie = create_cookie('bad name=1; Path=/')
+        assert not cookie
+        with pytest.raises(ValueError, match='empty'):
+            cookie.name
 
 
 @pytest.mark.usefixtures('sync_threads')
