@@ -1,4 +1,6 @@
+import ctypes
 import importlib
+import importlib.util
 import json
 import logging
 import os
@@ -1278,3 +1280,435 @@ class TestHelpers:
         monkeypatch.delattr(sys, 'frozen', raising=False)
         with pytest.raises(FileNotFoundError, match='Missing.dll'):
             util.interop_dll_path('Missing.dll')
+
+
+def _load_platform_module(monkeypatch, rel_path, module_name, stubs):
+    for name, stub in stubs.items():
+        monkeypatch.setitem(sys.modules, name, stub)
+    path = os.path.join(os.path.dirname(webview.__file__), 'platforms', rel_path)
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _blocked_download_warnings(caplog):
+    return [
+        r
+        for r in caplog.records
+        if r.levelno == logging.WARNING
+        and 'Download blocked' in r.getMessage()
+        and "webview.settings['ALLOW_DOWNLOADS'] = True" in r.getMessage()
+    ]
+
+
+class TestBlockedDownloadLogging:
+    def test_log_blocked_download_warns(self, caplog):
+        caplog.set_level(logging.WARNING, logger='pywebview')
+        util.log_blocked_download()
+
+        warnings = _blocked_download_warnings(caplog)
+        assert len(warnings) == 1
+
+    def test_webview2core_should_allow_download(self, monkeypatch, caplog):
+        kernel32 = SimpleNamespace(
+            OpenProcess=SimpleNamespace(),
+            WaitForSingleObject=SimpleNamespace(),
+            CloseHandle=SimpleNamespace(),
+        )
+        monkeypatch.setattr(ctypes, 'windll', SimpleNamespace(kernel32=kernel32), raising=False)
+        win32_stub = ModuleType('webview.platforms.win32')
+        win32_stub.start_drag = Mock()
+
+        webview2core_mod = _load_platform_module(
+            monkeypatch,
+            'webview2core.py',
+            '_test_webview2core_platform',
+            {'webview.platforms.win32': win32_stub},
+        )
+
+        caplog.set_level(logging.WARNING, logger='pywebview')
+        core = SimpleNamespace()
+
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        assert webview2core_mod.WebView2Core._should_allow_download(core) is False
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+        caplog.clear()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', True)
+        assert webview2core_mod.WebView2Core._should_allow_download(core) is True
+        assert _blocked_download_warnings(caplog) == []
+
+    def test_gtk_navigation_and_download_started(self, monkeypatch, caplog):
+        class NavigationPolicyDecision:
+            pass
+
+        class ResponsePolicyDecision:
+            pass
+
+        gi_mod = ModuleType('gi')
+        gi_mod.require_version = lambda *args: None
+        repo_mod = ModuleType('gi.repository')
+        repo_mod.Gdk = SimpleNamespace(_version='3.0')
+        repo_mod.Gio = SimpleNamespace()
+        repo_mod.GLib = SimpleNamespace()
+        repo_mod.Gtk = SimpleNamespace(
+            get_major_version=lambda: 3,
+            get_minor_version=lambda: 24,
+            get_micro_version=lambda: 0,
+        )
+        repo_mod.WebKit2 = SimpleNamespace(
+            get_major_version=lambda: 2,
+            get_minor_version=lambda: 40,
+            get_micro_version=lambda: 0,
+            NavigationPolicyDecision=NavigationPolicyDecision,
+            ResponsePolicyDecision=ResponsePolicyDecision,
+        )
+
+        gtk_mod = _load_platform_module(
+            monkeypatch,
+            'gtk.py',
+            '_test_gtk_platform',
+            {'gi': gi_mod, 'gi.repository': repo_mod},
+        )
+        view = SimpleNamespace(
+            webview=object(),
+            on_download_decide_destination=Mock(),
+            on_download_failed=Mock(),
+        )
+        caplog.set_level(logging.WARNING, logger='pywebview')
+
+        decision = ResponsePolicyDecision()
+        decision.is_mime_type_supported = Mock(return_value=False)
+        decision.get_response = Mock(
+            return_value=SimpleNamespace(get_suggested_filename=Mock(return_value='file.zip'))
+        )
+        decision.download = Mock()
+        decision.ignore = Mock()
+        decision.use = Mock()
+
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        gtk_mod.BrowserView.on_navigation(view, view.webview, decision, None)
+        decision.ignore.assert_called_once()
+        decision.download.assert_not_called()
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+        caplog.clear()
+        decision.ignore.reset_mock()
+        decision.download.reset_mock()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', True)
+        gtk_mod.BrowserView.on_navigation(view, view.webview, decision, None)
+        decision.download.assert_called_once()
+        decision.ignore.assert_not_called()
+        assert _blocked_download_warnings(caplog) == []
+
+        caplog.clear()
+        other_download = SimpleNamespace(
+            get_web_view=Mock(return_value=object()),
+            cancel=Mock(),
+            connect=Mock(),
+        )
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        gtk_mod.BrowserView.on_download_started(view, None, other_download)
+        other_download.cancel.assert_not_called()
+        assert _blocked_download_warnings(caplog) == []
+
+        own_download = SimpleNamespace(
+            get_web_view=Mock(return_value=view.webview),
+            cancel=Mock(),
+            connect=Mock(),
+        )
+        gtk_mod.BrowserView.on_download_started(view, None, own_download)
+        own_download.cancel.assert_called_once()
+        own_download.connect.assert_not_called()
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+        caplog.clear()
+        own_download.cancel.reset_mock()
+        own_download.connect.reset_mock()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', True)
+        gtk_mod.BrowserView.on_download_started(view, None, own_download)
+        own_download.cancel.assert_not_called()
+        assert own_download.connect.call_count == 2
+        assert _blocked_download_warnings(caplog) == []
+
+    def test_cocoa_blocked_downloads(self, monkeypatch, caplog):
+        appkit = ModuleType('AppKit')
+        appkit.NSObject = object
+        appkit.NSWindow = object
+        appkit.NSPopUpButton = object
+        appkit.NSApplication = SimpleNamespace(sharedApplication=Mock())
+        appkit.NSApp = SimpleNamespace(currentEvent=Mock(return_value=None))
+        appkit.NSBundle = SimpleNamespace(
+            mainBundle=lambda: SimpleNamespace(
+                localizedInfoDictionary=lambda: {}, infoDictionary=lambda: {}
+            )
+        )
+        appkit.NSSavePanel = SimpleNamespace(savePanel=Mock())
+        appkit.NSFileHandlingPanelOKButton = 1
+
+        foundation = ModuleType('Foundation')
+        foundation.YES = True
+        foundation.NO = False
+        foundation.NSMakePoint = lambda x, y: (x, y)
+        foundation.NSDownloadsDirectory = 0
+        foundation.NSUserDomainMask = 1
+        foundation.NSSearchPathForDirectoriesInDomains = Mock(return_value=['/tmp'])
+        foundation.NSURL = SimpleNamespace(fileURLWithPath_=Mock())
+        foundation.NSURLSession = SimpleNamespace(sharedSession=Mock())
+
+        webkit = ModuleType('WebKit')
+        webkit.WKWebView = type(
+            'WKWebView', (), {'instancesRespondToSelector_': staticmethod(lambda sel: False)}
+        )
+        webkit.WKNavigationActionPolicyCancel = 0
+        webkit.WKNavigationActionPolicyAllow = 1
+        webkit.WKNavigationActionPolicyDownload = 2
+        webkit.WKNavigationResponsePolicyCancel = 0
+        webkit.WKNavigationResponsePolicyAllow = 1
+
+        objc_mod = ModuleType('objc')
+        objc_mod.nil = None
+        objc_mod.super = super
+        objc_mod.typedSelector = lambda sig: lambda f: f
+
+        pyobjc_tools = ModuleType('PyObjCTools')
+        app_helper = ModuleType('PyObjCTools.AppHelper')
+        app_helper.callAfter = Mock()
+        pyobjc_tools.AppHelper = app_helper
+
+        cocoa_mod = _load_platform_module(
+            monkeypatch,
+            'cocoa.py',
+            '_test_cocoa_platform',
+            {
+                'AppKit': appkit,
+                'Foundation': foundation,
+                'WebKit': webkit,
+                'objc': objc_mod,
+                'Security': ModuleType('Security'),
+                'PyObjCTools': pyobjc_tools,
+                'PyObjCTools.AppHelper': app_helper,
+            },
+        )
+        delegate = cocoa_mod.BrowserView.BrowserDelegate()
+        caplog.set_level(logging.WARNING, logger='pywebview')
+
+        action = SimpleNamespace(shouldPerformDownload=Mock(return_value=True))
+        handler = Mock()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        delegate.webView_decidePolicyForNavigationAction_decisionHandler_(None, action, handler)
+        handler.assert_called_once_with(webkit.WKNavigationActionPolicyCancel)
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+        caplog.clear()
+        handler.reset_mock()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', True)
+        delegate.webView_decidePolicyForNavigationAction_decisionHandler_(None, action, handler)
+        handler.assert_called_once_with(webkit.WKNavigationActionPolicyDownload)
+        assert _blocked_download_warnings(caplog) == []
+
+        caplog.clear()
+        decision_handler = Mock()
+        nav_response = SimpleNamespace(canShowMIMEType=Mock(return_value=False))
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        delegate.webView_decidePolicyForNavigationResponse_decisionHandler_(
+            None, nav_response, decision_handler
+        )
+        decision_handler.assert_called_once_with(webkit.WKNavigationResponsePolicyCancel)
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+    def test_qt_download_requested(self, monkeypatch, caplog):
+        qt_core = SimpleNamespace(
+            __version__='6.0.0',
+            QEvent=SimpleNamespace(Type=lambda n: n, Quit=20),
+            QSysInfo=SimpleNamespace(productType=lambda: 'windows'),
+            Signal=lambda *args, **kwargs: object(),
+            Slot=lambda *args, **kwargs: lambda f: f,
+            QObject=object,
+            QJsonValue=object,
+            QFileInfo=Mock(return_value=SimpleNamespace(suffix=Mock(return_value='zip'))),
+        )
+        qtpy_mod = ModuleType('qtpy')
+        qtpy_mod.PYQT6 = False
+        qtpy_mod.PYSIDE6 = False
+        qtpy_mod.QtCore = qt_core
+
+        qtpy_compat = ModuleType('qtpy.compat')
+        qtpy_compat.isalive = lambda obj: True
+
+        qtpy_core = ModuleType('qtpy.QtCore')
+        qtpy_core.QByteArray = object
+        qtpy_core.QJsonValue = object
+
+        qtpy_gui = ModuleType('qtpy.QtGui')
+        qtpy_gui.QColor = object
+        qtpy_gui.QIcon = object
+        qtpy_gui.QScreen = object
+
+        get_save_file_name = Mock(return_value=('/tmp/file.zip', '*.zip'))
+        qtpy_widgets = ModuleType('qtpy.QtWidgets')
+        qtpy_widgets.QAction = object
+        qtpy_widgets.QApplication = object
+        qtpy_widgets.QFileDialog = SimpleNamespace(getSaveFileName=get_save_file_name)
+        qtpy_widgets.QMainWindow = object
+        qtpy_widgets.QMenuBar = object
+        qtpy_widgets.QMessageBox = object
+
+        qtpy_network = ModuleType('qtpy.QtNetwork')
+        qtpy_network.QSslCertificate = object
+        qtpy_network.QSslConfiguration = object
+
+        qtpy_channel = ModuleType('qtpy.QtWebChannel')
+        qtpy_channel.QWebChannel = object
+
+        qtpy_webengine_core = ModuleType('qtpy.QtWebEngineCore')
+        qtpy_webengine_core.QWebEngineUrlRequestInterceptor = object
+
+        qtpy_webengine_widgets = ModuleType('qtpy.QtWebEngineWidgets')
+        qtpy_webengine_widgets.QWebEnginePage = object
+        qtpy_webengine_widgets.QWebEngineProfile = object
+        qtpy_webengine_widgets.QWebEngineSettings = object
+        qtpy_webengine_widgets.QWebEngineView = object
+
+        qt_mod = _load_platform_module(
+            monkeypatch,
+            'qt.py',
+            '_test_qt_platform',
+            {
+                'qtpy': qtpy_mod,
+                'qtpy.compat': qtpy_compat,
+                'qtpy.QtCore': qtpy_core,
+                'qtpy.QtGui': qtpy_gui,
+                'qtpy.QtWidgets': qtpy_widgets,
+                'qtpy.QtNetwork': qtpy_network,
+                'qtpy.QtWebChannel': qtpy_channel,
+                'qtpy.QtWebEngineCore': qtpy_webengine_core,
+                'qtpy.QtWebEngineWidgets': qtpy_webengine_widgets,
+            },
+        )
+        page = object()
+        view = SimpleNamespace(
+            webview=SimpleNamespace(page=Mock(return_value=page)),
+            localization={'global.saveFile': 'Save file'},
+        )
+        caplog.set_level(logging.WARNING, logger='pywebview')
+
+        other_download = SimpleNamespace(page=Mock(return_value=object()), accept=Mock())
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        qt_mod.BrowserView.on_download_requested(view, other_download)
+        other_download.accept.assert_not_called()
+        get_save_file_name.assert_not_called()
+        assert _blocked_download_warnings(caplog) == []
+
+        own_download = SimpleNamespace(
+            page=Mock(return_value=page),
+            url=Mock(return_value=SimpleNamespace(path=Mock(return_value='/file.zip'))),
+            setPath=Mock(),
+            accept=Mock(),
+        )
+        qt_mod.BrowserView.on_download_requested(view, own_download)
+        own_download.accept.assert_not_called()
+        get_save_file_name.assert_not_called()
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+        caplog.clear()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', True)
+        qt_mod.BrowserView.on_download_requested(view, own_download)
+        get_save_file_name.assert_called_once()
+        own_download.setPath.assert_called_once_with('/tmp/file.zip')
+        own_download.accept.assert_called_once()
+        assert _blocked_download_warnings(caplog) == []
+
+    def test_android_download_start(self, monkeypatch, caplog):
+        activity_mock = Mock()
+        dm_mock = Mock()
+        activity_mock.getSystemService.return_value = dm_mock
+
+        android_pkg = ModuleType('android')
+        android_activity = ModuleType('android.activity')
+        android_activity._activity = activity_mock
+        android_activity.bind = Mock()
+
+        jnius_mod = ModuleType('jnius')
+        jnius_mod.autoclass = Mock(
+            return_value=SimpleNamespace(
+                getMainLooper=Mock(
+                    return_value=SimpleNamespace(isCurrentThread=Mock(return_value=True))
+                )
+            )
+        )
+        jnius_mod.cast = Mock(side_effect=lambda typ, obj: obj)
+
+        app_mod = ModuleType('webview.platforms.android.app')
+        app_mod.App = object
+
+        base_mod = ModuleType('webview.platforms.android.base')
+        base_mod.run_on_ui_thread = lambda f: f
+
+        request_instance = Mock()
+        request_cls = Mock(return_value=request_instance)
+        request_cls.VISIBILITY_VISIBLE_NOTIFY_COMPLETED = 1
+
+        jclass_mod = ModuleType('webview.platforms.android.jclass')
+        for attr in (
+            'AlertDialogBuilder',
+            'CookieManager',
+            'KeyEvent',
+            'PyJavascriptInterface',
+            'PyWebChromeClient',
+            'PyWebViewClient',
+            'View',
+            'WebStorage',
+            'WebView',
+        ):
+            setattr(jclass_mod, attr, object)
+        jclass_mod.Context = SimpleNamespace(DOWNLOAD_SERVICE='download')
+        jclass_mod.DownloadManagerRequest = request_cls
+        jclass_mod.Environment = SimpleNamespace(DIRECTORY_DOWNLOADS='Download')
+        jclass_mod.Uri = SimpleNamespace(
+            parse=Mock(
+                return_value=SimpleNamespace(getLastPathSegment=Mock(return_value='file.zip'))
+            )
+        )
+
+        jinterface_mod = ModuleType('webview.platforms.android.jinterface')
+        for attr in (
+            'DownloadListener',
+            'EventCallbackWrapper',
+            'JsApiCallbackWrapper',
+            'KeyListener',
+            'RequestInterceptor',
+            'ValueCallback',
+        ):
+            setattr(jinterface_mod, attr, object)
+
+        android_mod = _load_platform_module(
+            monkeypatch,
+            os.path.join('android', '__init__.py'),
+            '_test_android_platform',
+            {
+                'android': android_pkg,
+                'android.activity': android_activity,
+                'jnius': jnius_mod,
+                'webview.platforms.android.app': app_mod,
+                'webview.platforms.android.base': base_mod,
+                'webview.platforms.android.jclass': jclass_mod,
+                'webview.platforms.android.jinterface': jinterface_mod,
+            },
+        )
+        view = SimpleNamespace()
+        caplog.set_level(logging.WARNING, logger='pywebview')
+
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', False)
+        android_mod.BrowserView._on_download_start(view, 'https://example.com/file.zip')
+        activity_mock.getApplicationContext.assert_not_called()
+        dm_mock.enqueue.assert_not_called()
+        assert len(_blocked_download_warnings(caplog)) == 1
+
+        caplog.clear()
+        monkeypatch.setitem(webview.settings, 'ALLOW_DOWNLOADS', True)
+        android_mod.BrowserView._on_download_start(view, 'https://example.com/file.zip')
+        activity_mock.getApplicationContext.assert_called_once()
+        dm_mock.enqueue.assert_called_once_with(request_instance)
+        assert _blocked_download_warnings(caplog) == []

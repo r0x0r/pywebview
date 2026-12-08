@@ -797,6 +797,13 @@ def open_external_url(url: str, new: int = 0, autoraise: bool = True) -> None:
         logger.warning('Refusing to open %s externally: only http(s) and mailto are allowed', url)
 
 
+def log_blocked_download() -> None:
+    """Log a warning when a download is blocked because ALLOW_DOWNLOADS is disabled."""
+    logger.warning(
+        "Download blocked. Set webview.settings['ALLOW_DOWNLOADS'] = True to allow downloads."
+    )
+
+
 def _page_window_move(window: Window, param: Any) -> tuple[int, int] | None:
     """
     Validate a window move requested by a page, which drag regions send while the user drags.

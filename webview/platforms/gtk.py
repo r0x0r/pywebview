@@ -19,6 +19,7 @@ from webview.util import (
     fire_quitting,
     inject_pywebview,
     js_bridge_call,
+    log_blocked_download,
     open_external_url,
     parse_file_type,
 )
@@ -259,10 +260,9 @@ class BrowserView:
             else webkit.TLSErrorsPolicy.FAIL
         )
 
-        if settings['ALLOW_DOWNLOADS']:
-            self._download_handler_id = web_context.connect(
-                'download-started', self.on_download_started
-            )
+        self._download_handler_id = web_context.connect(
+            'download-started', self.on_download_started
+        )
 
         webkit_settings = self.webview.get_settings().props
         user_agent = settings.get('user_agent') or _state['user_agent']
@@ -502,6 +502,11 @@ class BrowserView:
         if download.get_web_view() != self.webview:
             return
 
+        if not settings['ALLOW_DOWNLOADS']:
+            log_blocked_download()
+            download.cancel()
+            return
+
         download.connect('decide-destination', self.on_download_decide_destination)
         download.connect('failed', self.on_download_failed)
 
@@ -585,8 +590,12 @@ class BrowserView:
                 return True
         elif type(decision) is webkit.ResponsePolicyDecision:
             if not decision.is_mime_type_supported():
-                self._download_filename = decision.get_response().get_suggested_filename()
-                decision.download()
+                if settings['ALLOW_DOWNLOADS']:
+                    self._download_filename = decision.get_response().get_suggested_filename()
+                    decision.download()
+                else:
+                    log_blocked_download()
+                    decision.ignore()
             else:
                 decision.use()
 

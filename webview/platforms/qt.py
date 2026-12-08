@@ -34,6 +34,7 @@ from webview.util import (
     is_local_server_url,
     is_local_tls_cert,
     js_bridge_call,
+    log_blocked_download,
     open_external_url,
     set_local_tls_cert,
 )
@@ -600,7 +601,7 @@ class BrowserView(QMainWindow):
         if is_webengine and hasattr(self.webview.page(), 'loadingChanged'):
             self.webview.page().loadingChanged.connect(self.on_loading_changed)
 
-        if settings['ALLOW_DOWNLOADS']:
+        if is_webengine:
             self.webview.page().profile().downloadRequested.connect(self.on_download_requested)
 
         self.setCentralWidget(self.webview)
@@ -784,6 +785,12 @@ class BrowserView(QMainWindow):
 
         self.pywebview_window.events.closed.set()
 
+        if is_webengine:
+            try:
+                self.profile.downloadRequested.disconnect(self.on_download_requested)
+            except (TypeError, RuntimeError):
+                pass
+
         if self.webview.page():
             self.webview.page().deleteLater()
 
@@ -944,6 +951,10 @@ class BrowserView(QMainWindow):
     def on_download_requested(self, download):
         # The profile can be shared between windows, so handle only downloads of this window
         if hasattr(download, 'page') and download.page() != self.webview.page():
+            return
+
+        if not settings['ALLOW_DOWNLOADS']:
+            log_blocked_download()
             return
 
         old_path = download.url().path()

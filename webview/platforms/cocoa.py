@@ -36,6 +36,7 @@ from webview.util import (
     is_local_tls_cert,
     is_test_mode,
     js_bridge_call,
+    log_blocked_download,
     open_external_url,
     parse_file_type,
     set_local_tls_cert,
@@ -467,8 +468,12 @@ class BrowserView:
             event = AppKit.NSApp.currentEvent()
 
             # Handle links with the download attribute set to recommend a file name
-            if action.shouldPerformDownload() and webview_settings['ALLOW_DOWNLOADS']:
-                handler(getattr(WebKit, 'WKNavigationActionPolicyDownload', 2))
+            if action.shouldPerformDownload():
+                if webview_settings['ALLOW_DOWNLOADS']:
+                    handler(getattr(WebKit, 'WKNavigationActionPolicyDownload', 2))
+                else:
+                    log_blocked_download()
+                    handler(getattr(WebKit, 'WKNavigationActionPolicyCancel', 0))
                 return
 
             """ Disable back navigation on pressing the Delete key: """
@@ -591,6 +596,7 @@ class BrowserView:
                     )
                     dataTask.resume()
             else:
+                log_blocked_download()
                 decisionHandler(WebKit.WKNavigationResponsePolicyCancel)
 
         # Show the webview when it finishes loading
