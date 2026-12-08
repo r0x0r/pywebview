@@ -4,7 +4,6 @@ import os
 import shutil
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from http.cookies import SimpleCookie
 from threading import Lock, Semaphore, Thread
 from urllib.parse import unquote, urlparse
 
@@ -15,7 +14,7 @@ from jnius import autoclass, cast
 import webview
 from webview import _state, settings
 from webview.instance import handle_open_request
-from webview.models import Request, Response
+from webview.models import Cookie, Request, Response
 from webview.platforms.android.app import App
 from webview.platforms.android.base import run_on_ui_thread
 from webview.platforms.android.jclass import (
@@ -144,7 +143,7 @@ class BrowserView:
                     # url = cookie_data.get('url', '')
                     cookies = cookie_data.get('cookies', [])
                     for cookie_string in cookies:
-                        cookie = SimpleCookie()
+                        cookie = Cookie()
                         cookie.load(cookie_string)
                         self._cookies.append(cookie)
 

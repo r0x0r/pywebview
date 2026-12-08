@@ -5,6 +5,8 @@ import os
 import re
 import sys
 import threading
+from datetime import datetime, timezone
+from http.cookies import SimpleCookie
 from queue import Empty, Queue
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
@@ -14,6 +16,7 @@ import pytest
 import webview
 from webview import util
 from webview.errors import SecurityException, WebViewException
+from webview.models import Cookie
 from webview.util import (
     _TOKEN,
     create_cookie,
@@ -250,6 +253,73 @@ class TestCreateCookie:
         cookie = create_cookie(data)
         output = cookie['foo'].output()
         assert 'samesite=lax' in output.lower()
+
+    def test_cookie_attributes(self):
+        """Cookie stays a SimpleCookie and exposes typed attributes."""
+        data = self._cookie_dict('Wed, 21 Oct 2026 07:28:00 GMT')
+        data.update(secure=True, httponly=True, samesite='Lax')
+        cookie = create_cookie(data)
+
+        assert isinstance(cookie, SimpleCookie)
+        assert cookie['foo'].value == 'bar'
+        assert (cookie.name, cookie.value) == ('foo', 'bar')
+        assert (cookie.domain, cookie.path) == ('example.com', '/')
+        assert cookie.secure and cookie.httponly
+        assert cookie.samesite == 'lax'
+        assert cookie.expires == datetime(2026, 10, 21, 7, 28, tzinfo=timezone.utc)
+
+    def test_cookie_attribute_defaults(self):
+        """A session cookie without flags reports None and False, not empty strings."""
+        cookie = create_cookie(self._cookie_dict(None))
+        assert cookie.expires is None
+        assert cookie.samesite is None
+        assert cookie.secure is False and cookie.httponly is False
+
+    def test_cookie_from_set_cookie_header(self):
+        header = 'testJson={"key":"value"}; Path=/; Secure; expires=Thu, 18 Dec 2133 12:00:00 GMT'
+        cookie = create_cookie(header)
+        assert cookie.value == '{"key":"value"}'
+        assert cookie.secure is True
+        assert cookie.expires.year == 2133
+
+    def test_cookie_max_age(self):
+        """GTK and Qt can report Max-Age without an expiry."""
+        cookie = create_cookie('foo=bar; Max-Age=3600; Path=/')
+        assert cookie.max_age == 3600
+        assert cookie.expires is None
+        assert create_cookie(self._cookie_dict(None)).max_age is None
+
+    def test_cookie_invalid_samesite(self):
+        """An unrecognised SameSite value is reported as None."""
+        assert create_cookie('foo=bar; SameSite=invalid').samesite is None
+
+    def test_cookie_expiry_without_timezone(self):
+        """An expiry without a timezone is treated as UTC, so it compares with aware datetimes."""
+        cookie = create_cookie('sid=abc; Expires="Wed Oct 21 07:28:00 2026"')
+        assert cookie.expires == datetime(2026, 10, 21, 7, 28, tzinfo=timezone.utc)
+
+    def test_cookie_flags_with_empty_value(self):
+        """Secure and HttpOnly apply whenever the attribute is present, even with an empty value."""
+        header = 'sid=abc; Secure=; HttpOnly=; Path=/'
+        cookie = Cookie()
+        cookie.load(header)  # as Android loads raw headers
+        for cookie in (create_cookie(header), cookie):
+            assert cookie.secure is True and cookie.httponly is True
+        assert create_cookie('sid=abc; Path=/').secure is False
+        # Flag text inside a quoted value is not an attribute
+        cookie = create_cookie('prefs="a; Secure=; HttpOnly=; b"; Path=/')
+        assert cookie.value == 'a; Secure=; HttpOnly=; b'
+        assert cookie.secure is False and cookie.httponly is False
+        cookie = create_cookie('prefs="a\\"; Secure=; b"; HttpOnly=')
+        assert cookie.value == 'a"; Secure=; b'
+        assert cookie.secure is False and cookie.httponly is True
+
+    def test_unparsable_cookie_is_empty(self):
+        """An unparsable cookie is empty and raises a clear error on attribute access."""
+        cookie = create_cookie('bad name=1; Path=/')
+        assert not cookie
+        with pytest.raises(ValueError, match='empty'):
+            cookie.name
 
 
 @pytest.mark.usefixtures('sync_threads')

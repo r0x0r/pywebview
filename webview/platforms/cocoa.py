@@ -7,6 +7,7 @@ import os
 import urllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import formatdate
 from threading import Semaphore, Thread, main_thread
 
 import AppKit
@@ -1141,10 +1142,14 @@ class BrowserView:
                     'value': c.value(),
                     'path': c.path(),
                     'domain': c.domain(),
-                    'expires': c.expiresDate(),
+                    # An HTTP-date, as the other backends report it. NSDate's own description
+                    # format cannot be parsed back into a datetime.
+                    'expires': formatdate(c.expiresDate().timeIntervalSince1970(), usegmt=True)
+                    if c.expiresDate()
+                    else None,
                     'secure': c.isSecure(),
                     'httponly': c.isHTTPOnly(),
-                    'samesite': c.SameSitePolicy(),
+                    'samesite': c.sameSitePolicy(),
                 }
 
                 cookie = create_cookie(data)

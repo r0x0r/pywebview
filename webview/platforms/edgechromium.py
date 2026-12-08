@@ -211,7 +211,10 @@ class WinFormsEdgeChrome(WebView2Core):
                         'value': c.Value,
                         'path': c.Path,
                         'domain': c.Domain,
-                        'expires': c.Expires.ToString('r', CultureInfo.GetCultureInfo('en-US')),
+                        # A session cookie has a placeholder Expires value
+                        'expires': None
+                        if c.IsSession
+                        else c.Expires.ToString('r', CultureInfo.GetCultureInfo('en-US')),
                         'secure': c.IsSecure,
                         'httponly': c.IsHttpOnly,
                         'samesite': same_site,
