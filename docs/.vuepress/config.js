@@ -6,9 +6,75 @@ import { linksCheckPlugin } from '@vuepress/plugin-links-check'
 import { path } from '@vuepress/utils';
 import { generateExamples } from './generate-examples';
 import dirTree from 'directory-tree';
+import { readFileSync } from 'fs';
 
 generateExamples(path.resolve(__dirname, '../../examples'), path.resolve(__dirname, '../examples'));
 const examples = dirTree(path.resolve(__dirname, '../examples'), { extensions: /\.md/ });
+
+function recursiveParsedHeadersSidebar(filepath) {
+  const content = readFileSync(filepath, 'utf8');
+  const headers = content.split("\n").filter(line => line.match(/^##[#\ ][^#]/));
+
+  const sidebar = headers.reduce((groups, header) => {
+    if (header.startsWith("## "))
+      groups.push([]);
+
+    groups.at(-1).push(header
+      .replace(/^#*\ /, "")
+      .replace(/\\/g, '')
+    );
+
+    return groups;
+  }, []).map(group => {
+    const sanitized = group[0]
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9]/g, '-');
+
+    const text = group[0];
+    const link = `#${sanitized}`;
+    const children = group.slice(1).map(header => {
+      const sanitized = header
+        .toLowerCase()
+        .replaceAll(/[^a-z0-9]/g, '-');
+
+      const text = header;
+      const link = `#${sanitized}`;
+
+      return { text, link }
+    })
+
+    return {
+      text,
+      link,
+      children,
+      collapsible: !!children.length,
+    }
+  }).reduce((groups, group) => {
+    const base = group.text.split('.')[0].trim();
+    const text = base.split(' ').map(word => {
+      const firstChar = word.charAt(0).toUpperCase();
+      const restChars = word.slice(1);
+
+      return firstChar + restChars;
+    }).join(' ');
+
+    if (groups.length === 0 || groups.at(-1).text !== text)
+      groups.push({
+        text,
+        collapsible: true,
+        children: [],
+      });
+
+    groups.at(-1).children.push(group);
+    return groups;
+  }, []).map(
+    group => group.children.length !== 1
+    ? group
+    : { ...group.children[0], text: group.text }
+  );
+
+  return sidebar;
+}
 
 export default defineUserConfig({
   title: 'pywebview',
@@ -83,7 +149,8 @@ export default defineUserConfig({
         'donating',
         'documentation',
         'release'
-      ]
+      ],
+      '/api/': recursiveParsedHeadersSidebar(path.resolve(__dirname, '../api/README.md'))
     },
     contributors: false,
     toc: false,
