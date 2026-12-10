@@ -28,7 +28,7 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from glob import escape as glob_escape
 from glob import glob
-from http.cookies import CookieError, SimpleCookie
+from http.cookies import CookieError
 from threading import RLock, Thread
 from typing import TYPE_CHECKING, Any, TypeGuard
 from uuid import uuid4
@@ -36,6 +36,7 @@ from uuid import uuid4
 import webview
 from webview.dom import _dnd_state
 from webview.errors import WebViewException
+from webview.models import Cookie
 
 if TYPE_CHECKING:
     from webview.window import Window
@@ -381,9 +382,9 @@ def cookie_matches_url(domain: str, path: str, url: str | None, secure: bool = F
     )
 
 
-def create_cookie(input_: dict[Any, Any] | str) -> SimpleCookie:
+def create_cookie(input_: dict[Any, Any] | str) -> Cookie:
     if isinstance(input_, dict):
-        cookie = SimpleCookie()
+        cookie = Cookie()
         name = input_['name']
         cookie[name] = input_['value']
         cookie[name]['path'] = input_['path']
@@ -410,7 +411,7 @@ def create_cookie(input_: dict[Any, Any] | str) -> SimpleCookie:
         return cookie
 
     if isinstance(input_, str):
-        cookie = SimpleCookie(input_)
+        cookie = Cookie(input_)
         # SimpleCookie drops or cuts short a cookie whose raw value has quotes, spaces or
         # commas, as in a JSON value. Parse the Set-Cookie header value by hand in that case.
         name, _, rest = input_.partition('=')
@@ -426,12 +427,12 @@ def create_cookie(input_: dict[Any, Any] | str) -> SimpleCookie:
     raise WebViewException('Unknown input to create_cookie')
 
 
-def _parse_set_cookie(header: str) -> SimpleCookie:
+def _parse_set_cookie(header: str) -> Cookie:
     """Leniently parse a single Set-Cookie header value, without the 'Set-Cookie:' prefix."""
     name_value, *attributes = header.split(';')
     name, _, value = name_value.partition('=')
     name = name.strip()
-    cookie = SimpleCookie()
+    cookie = Cookie()
     try:
         cookie[name] = value.strip()
     except CookieError:

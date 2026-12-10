@@ -25,6 +25,8 @@ def get_cookies_test(window):
     cookies = window.get_cookies()
     assert len(cookies) == 1
     assert cookies[0].output().startswith('Set-Cookie: pywebview=true; Domain=127.0.0.1;')
+    assert cookies[0].name == 'pywebview'
+    assert cookies[0].value == 'true'
 
 
 def clear_cookies_test(window):
