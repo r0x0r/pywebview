@@ -19,6 +19,7 @@ from webview.util import (
     is_js_bridge_token_valid,
     is_local_tls_cert,
     js_bridge_call,
+    log_blocked_download,
     open_external_url,
     pem_to_der,
 )
@@ -206,7 +207,10 @@ class WebView2Core(ABC):
         self.pywebview_window.events.response_received.set(response)
 
     def _should_allow_download(self) -> bool:
-        return bool(webview_settings['ALLOW_DOWNLOADS'])
+        if webview_settings['ALLOW_DOWNLOADS']:
+            return True
+        log_blocked_download()
+        return False
 
     def _get_download_initial_dir(self) -> str | None:
         """Read the default downloads folder path from the Windows registry."""
