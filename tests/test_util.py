@@ -1,5 +1,4 @@
 import importlib
-import importlib.util
 import json
 import logging
 import os
@@ -1349,13 +1348,3 @@ class TestHelpers:
         monkeypatch.delattr(sys, 'frozen', raising=False)
         with pytest.raises(FileNotFoundError, match='Missing.dll'):
             util.interop_dll_path('Missing.dll')
-
-
-def _load_platform_module(monkeypatch, rel_path, module_name, stubs):
-    for name, stub in stubs.items():
-        monkeypatch.setitem(sys.modules, name, stub)
-    path = os.path.join(os.path.dirname(webview.__file__), 'platforms', rel_path)
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
