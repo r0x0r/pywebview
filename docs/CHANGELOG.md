@@ -83,6 +83,7 @@
 - `All` Fall through to the next GUI backend when a backend fails to load with an error other than `ImportError`. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fix `evaluate_js()` hanging forever when the window closes before the script returns. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fail immediately with `WebViewException` instead of waiting 20 seconds when a `Window` method is called on the main thread before `webview.start()`.
+- `All` Fix a server error from the built-in HTTP server when a page requested its root URL, `/`. It now answers with 404 Not Found. [#1930](https://github.com/r0x0r/pywebview/issues/1930)
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.
 - `Android` `window.get_cookies()` returns HttpOnly cookies set by the built-in HTTP server. It read cookies from `document.cookie`, which does not include HttpOnly cookies.
 - `Android` `window.maximize()` logs a warning that maximizing is not supported instead of raising `AttributeError`.
