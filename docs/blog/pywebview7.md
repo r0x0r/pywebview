@@ -74,6 +74,17 @@ A `request_sent` handler can now cancel a request by returning `False`. Windows,
 webview.clear_data(webview.WebsiteData.CACHE)
 ```
 
+## Cookie objects
+
+`window.get_cookies()` now returns `webview.Cookie` objects. A `Cookie` is a `SimpleCookie` subclass, so code written for `SimpleCookie` keeps working. It also has typed read-only attributes: `name`, `value`, `domain`, `path`, `secure`, `httponly`, `samesite`, `expires` and `max_age`.
+
+``` python
+for cookie in window.get_cookies():
+    print(cookie.name, cookie.value, cookie.expires)
+```
+
+`expires` is a timezone-aware `datetime`, or `None` for a session cookie. Cookies that cannot be parsed are left out of the list. Cookie handling is also more consistent between platforms. `get_cookies()` returns the cookies that are sent to the current page everywhere, and `clear_cookies()` waits until the cookies are gone.
+
 ## Smaller changes
 
 - `window.minimized` and `window.maximized` report the window state.
