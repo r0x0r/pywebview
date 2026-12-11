@@ -7,6 +7,7 @@ import os
 import urllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from email.utils import formatdate
 from threading import Semaphore, Thread, main_thread
 
 import AppKit
@@ -36,6 +37,7 @@ from webview.util import (
     is_local_tls_cert,
     is_test_mode,
     js_bridge_call,
+    log_blocked_download,
     open_external_url,
     parse_file_type,
     set_local_tls_cert,
@@ -467,8 +469,12 @@ class BrowserView:
             event = AppKit.NSApp.currentEvent()
 
             # Handle links with the download attribute set to recommend a file name
-            if action.shouldPerformDownload() and webview_settings['ALLOW_DOWNLOADS']:
-                handler(getattr(WebKit, 'WKNavigationActionPolicyDownload', 2))
+            if action.shouldPerformDownload():
+                if webview_settings['ALLOW_DOWNLOADS']:
+                    handler(getattr(WebKit, 'WKNavigationActionPolicyDownload', 2))
+                else:
+                    log_blocked_download()
+                    handler(getattr(WebKit, 'WKNavigationActionPolicyCancel', 0))
                 return
 
             """ Disable back navigation on pressing the Delete key: """
@@ -591,6 +597,7 @@ class BrowserView:
                     )
                     dataTask.resume()
             else:
+                log_blocked_download()
                 decisionHandler(WebKit.WKNavigationResponsePolicyCancel)
 
         # Show the webview when it finishes loading
@@ -1141,10 +1148,14 @@ class BrowserView:
                     'value': c.value(),
                     'path': c.path(),
                     'domain': c.domain(),
-                    'expires': c.expiresDate(),
+                    # An HTTP-date, as the other backends report it. NSDate's own description
+                    # format cannot be parsed back into a datetime.
+                    'expires': formatdate(c.expiresDate().timeIntervalSince1970(), usegmt=True)
+                    if c.expiresDate()
+                    else None,
                     'secure': c.isSecure(),
                     'httponly': c.isHTTPOnly(),
-                    'samesite': c.SameSitePolicy(),
+                    'samesite': c.sameSitePolicy(),
                 }
 
                 cookie = create_cookie(data)

@@ -4,7 +4,6 @@ import os
 import shutil
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from http.cookies import SimpleCookie
 from threading import Lock, Semaphore, Thread
 from urllib.parse import unquote, urlparse
 
@@ -15,7 +14,7 @@ from jnius import autoclass, cast
 import webview
 from webview import _state, settings
 from webview.instance import handle_open_request
-from webview.models import Request, Response
+from webview.models import Cookie, Request, Response
 from webview.platforms.android.app import App
 from webview.platforms.android.base import run_on_ui_thread
 from webview.platforms.android.jclass import (
@@ -41,7 +40,13 @@ from webview.platforms.android.jinterface import (
     RequestInterceptor,
     ValueCallback,
 )
-from webview.util import create_cookie, fire_quitting, inject_pywebview, js_bridge_call
+from webview.util import (
+    create_cookie,
+    fire_quitting,
+    inject_pywebview,
+    js_bridge_call,
+    log_blocked_download,
+)
 
 logger = logging.getLogger('pywebview')
 
@@ -144,7 +149,7 @@ class BrowserView:
                     # url = cookie_data.get('url', '')
                     cookies = cookie_data.get('cookies', [])
                     for cookie_string in cookies:
-                        cookie = SimpleCookie()
+                        cookie = Cookie()
                         cookie.load(cookie_string)
                         self._cookies.append(cookie)
 
@@ -185,25 +190,8 @@ class BrowserView:
         js_interface.setCallback(self._js_api_callback_wrapper)
         self.webview.addJavascriptInterface(js_interface, 'external')
 
-        if settings['ALLOW_DOWNLOADS']:
-
-            def _on_download_start(url, *_):
-                context = activity.getApplicationContext()
-                visibility = DownloadManagerRequest.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                dir_type = Environment.DIRECTORY_DOWNLOADS
-                uri = Uri.parse(url)
-                filepath = uri.getLastPathSegment()
-                request = DownloadManagerRequest(uri)
-                request.setNotificationVisibility(visibility)
-                request.setDestinationInExternalFilesDir(context, dir_type, filepath)
-                dm = cast(
-                    'android.app.DownloadManager',
-                    activity.getSystemService(Context.DOWNLOAD_SERVICE),
-                )
-                dm.enqueue(request)
-
-            self._download_listener = DownloadListener(_on_download_start)
-            self.webview.setDownloadListener(self._download_listener)
+        self._download_listener = DownloadListener(self._on_download_start)
+        self.webview.setDownloadListener(self._download_listener)
 
         self._key_listener = KeyListener(self._back_pressed)
         self.webview.setOnKeyListener(self._key_listener)
@@ -226,6 +214,25 @@ class BrowserView:
 
         self.pywebview_window.events.shown.set()
         activity.setContentView(self.webview)
+
+    def _on_download_start(self, url, *_):
+        if not settings['ALLOW_DOWNLOADS']:
+            log_blocked_download()
+            return
+
+        context = activity.getApplicationContext()
+        visibility = DownloadManagerRequest.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+        dir_type = Environment.DIRECTORY_DOWNLOADS
+        uri = Uri.parse(url)
+        filepath = uri.getLastPathSegment()
+        request = DownloadManagerRequest(uri)
+        request.setNotificationVisibility(visibility)
+        request.setDestinationInExternalFilesDir(context, dir_type, filepath)
+        dm = cast(
+            'android.app.DownloadManager',
+            activity.getSystemService(Context.DOWNLOAD_SERVICE),
+        )
+        dm.enqueue(request)
 
     def _on_request(self, url: str, method: str, headers_json: str):
         headers = json.loads(headers_json) if headers_json else {}
