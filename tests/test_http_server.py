@@ -78,3 +78,16 @@ def test_host_header(host, status):
         conn.close()
     finally:
         server.stop()
+
+
+def test_root_path():
+    """A request for the server root gets a 404 instead of a server error."""
+    root = os.path.join(os.path.dirname(__file__), 'assets', 'test.html')
+    _, _, server = BottleServer.start_server([root], None)
+    try:
+        conn = http.client.HTTPConnection('127.0.0.1', server.port, timeout=5)
+        conn.request('GET', '/')
+        assert conn.getresponse().status == 404
+        conn.close()
+    finally:
+        server.stop()

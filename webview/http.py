@@ -125,7 +125,6 @@ class BottleServer:
             logger.debug(f'Common path for local URLs: {common_path}')
             app = bottle.Bottle()
 
-            @app.route('/')
             @app.route('/<file:path>')
             def asset(file):
                 if not server.root_path:
