@@ -1,4 +1,5 @@
 import shutil
+import threading
 from concurrent.futures.thread import ThreadPoolExecutor
 
 import pytest
@@ -53,6 +54,38 @@ def test_exception():
         'JSBridge test', html='<html><body>TEST</body></html>', js_api=api
     )
     run_test(webview, window, exception)
+
+
+def test_js_api_without_unsafe_eval():
+    # The page's Content Security Policy allows inline scripts but not 'unsafe-eval'.
+    reported = threading.Event()
+    results = []
+
+    class StrictApi:
+        def add(self, a, b):
+            return a + b
+
+        def report(self, value):
+            results.append(value)
+            reported.set()
+
+    html = """<html><head>
+        <meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline'">
+        <script>
+          window.addEventListener('pywebviewready', function () {
+            window.pywebview.api.add(2, 3).then(function (sum) {
+              window.pywebview.api.report(sum);
+            });
+          });
+        </script>
+        </head><body>TEST</body></html>"""
+    window = webview.create_window('JSBridge test', html=html, js_api=StrictApi())
+
+    def check(window):
+        assert reported.wait(10), 'no JS API call reached Python'
+        assert results == [5]
+
+    run_test(webview, window, check)
 
 
 # This test randomly fails on Windows

@@ -115,12 +115,14 @@ With `OPEN_EXTERNAL_LINKS_IN_BROWSER` enabled (the default), links that open a n
 
 ## Content Security Policy
 
-A Content Security Policy limits where a page can load scripts and other resources from, so injected or third-party code cannot run. _pywebview_ evaluates scripts with `eval`, so the policy must allow `'unsafe-eval'`. Without it, `evaluate_js` and the JS API stop working. A reasonable starting point for content you ship yourself:
+A Content Security Policy limits where a page can load scripts and other resources from, so injected or third-party code cannot run. The JS API, `run_js` and `window.state` work without `'unsafe-eval'`. `evaluate_js` runs its script with `eval`, and the [DOM API](/guide/dom.md) is built on it, so a page you use them on must allow `'unsafe-eval'`. A reasonable starting point for content you ship yourself:
 
 ``` html
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'">
 ```
+
+If you do not call `evaluate_js` or use the DOM API on that page, you can leave `'unsafe-eval'` out.
 
 `script-src 'self'` blocks inline `<script>` blocks and inline event handlers such as `onclick`, so move them into `.js` files.
 
