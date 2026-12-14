@@ -7,41 +7,23 @@ window.pywebview = {
   _returnValuesCallbacks: {},
 
   _createApi: function (funcList) {
-    function sanitize_params(params) {
-      var reservedWords = [
-        'case',
-        'catch',
-        'const',
-        'debugger',
-        'default',
-        'delete',
-        'do',
-        'export',
-        'extends',
-        'false',
-        'function',
-        'instanceof',
-        'let',
-        'new',
-        'null',
-        'super',
-        'switch',
-        'this',
-        'throw',
-        'true',
-        'typeof',
-        'var',
-        'void',
-      ];
-
-      for (var i = 0; i < params.length; i++) {
-        var param = params[i];
-        if (reservedWords.indexOf(param) !== -1) {
-          params[i] = param + '_';
-        }
+    // A closure, not `new Function`, so the JS API works without 'unsafe-eval'.
+    function apiFunction(funcName, paramCount) {
+      var func = function () {
+        var id = (Math.random() + '').substring(2);
+        var promise = new Promise(function (resolve, reject) {
+          window.pywebview._checkValue(funcName, resolve, reject, id);
+        });
+        window.pywebview._jsApiCallback(funcName, Array.prototype.slice.call(arguments), id);
+        return promise;
+      };
+      // Keep `length` equal to the number of Python parameters.
+      try {
+        Object.defineProperty(func, 'length', { value: paramCount });
+      } catch (e) {
+        // An engine that cannot redefine `length` keeps 0, and the function still works.
       }
-
-      return params;
+      return func;
     }
 
     for (var i = 0; i < funcList.length; i++) {
@@ -59,24 +41,7 @@ window.pywebview = {
         return obj[prop];
       }, window.pywebview.api);
 
-      // Define the function body
-      var funcBody =
-        'var __id = (Math.random() + "").substring(2);' +
-        'var promise = new Promise(function(resolve, reject) {' +
-        '    window.pywebview._checkValue("' +
-        funcName +
-        '", resolve, reject, __id);' +
-        '});' +
-        'window.pywebview._jsApiCallback("' +
-        funcName +
-        '", Array.prototype.slice.call(arguments), __id);' +
-        'return promise;';
-
-      // Assign the new function
-      nestedObject[functionName] = new Function(
-        sanitize_params(params),
-        funcBody
-      );
+      nestedObject[functionName] = apiFunction(funcName, params.length);
       window.pywebview._returnValuesCallbacks[funcName] = {};
     }
   },
