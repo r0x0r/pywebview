@@ -928,7 +928,8 @@ class BrowserView:
             self.window.setBackgroundColor_(
                 BrowserView.nscolor_from_hex(window.background_color, 0)
             )
-            self.webview.setValue_forKey_(True, 'drawsTransparentBackground')
+            # drawsBackground is not deprecated, unlike drawsTransparentBackground.
+            self.webview.setValue_forKey_(False, 'drawsBackground')
         else:
             self.window.setBackgroundColor_(BrowserView.nscolor_from_hex(window.background_color))
 
