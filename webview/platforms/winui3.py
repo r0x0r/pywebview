@@ -705,6 +705,9 @@ class WinUI3EdgeChrome(WebView2Core):
         except Exception:
             logger.exception('Exception occurred during on_script_notify')
 
+    def on_fullscreen_changed(self, sender: CoreWebView2, _):
+        self._sync_page_fullscreen(sender.contains_full_screen_element)
+
     def on_new_window_request(
         self, sender: CoreWebView2, args: CoreWebView2NewWindowRequestedEventArgs
     ):
@@ -734,6 +737,7 @@ class WinUI3EdgeChrome(WebView2Core):
 
         sender.core_webview2.add_source_changed(self.on_source_changed)
         sender.core_webview2.add_new_window_requested(self.on_new_window_request)
+        sender.core_webview2.add_contains_full_screen_element_changed(self.on_fullscreen_changed)
         sender.core_webview2.add_web_resource_requested_filter(
             '*', CoreWebView2WebResourceContext.ALL
         )
@@ -1453,9 +1457,13 @@ class BrowserView:
 
             top_level_menu.visibility = Visibility.VISIBLE if has_items else Visibility.COLLAPSED
 
+        @property
+        def is_fullscreen(self):
+            return self.window.app_window.presenter.kind == AppWindowPresenterKind.FULL_SCREEN
+
         @invoke_on_ui_thread
         def toggle_fullscreen(self):
-            if self.window.app_window.presenter.kind == AppWindowPresenterKind.FULL_SCREEN:
+            if self.is_fullscreen:
                 self.window.app_window.set_presenter(self.overlapped_presenter)
             else:
                 self.window.app_window.set_presenter(self.full_screen_presenter)

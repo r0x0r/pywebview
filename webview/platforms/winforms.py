@@ -570,10 +570,15 @@ class BrowserView:
         def toggle_fullscreen(self):
             def _toggle():
                 if not self.is_fullscreen:
-                    self.old_size = self.Size
-                    self.old_state = self.WindowState
+                    self._before_fullscreen = self.WindowState
+                    bounds = (
+                        self.RestoreBounds
+                        if self.WindowState == WinForms.FormWindowState.Maximized
+                        else self.Bounds
+                    )
+                    self.old_size = bounds.Size
                     self.old_style = self.FormBorderStyle
-                    self.old_location = self.Location
+                    self.old_location = bounds.Location
                     self.old_screen = WinForms.Screen.FromControl(self)
                     self.FormBorderStyle = getattr(WinForms.FormBorderStyle, 'None')
                     self.Bounds = WinForms.Screen.FromControl(self).Bounds
@@ -608,6 +613,8 @@ class BrowserView:
                     else:
                         self.Location = self.old_location
                         self.Size = self.old_size
+
+                    self.WindowState = self._before_fullscreen
 
                     # enable window rounding
                     dwm_set_window_attribute(
