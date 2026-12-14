@@ -988,6 +988,8 @@ Toggle fullscreen mode on the active monitor.
 
 [Example](/examples/toggle_fullscreen.html)
 
+To show just one HTML element in fullscreen, call `element.requestFullscreen()` from a click handler. See the [element fullscreen example](/examples/element_fullscreen.html).
+
 ### window.dom.body
 
 ``` python
