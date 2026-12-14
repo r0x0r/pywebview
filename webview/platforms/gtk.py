@@ -878,7 +878,9 @@ class BrowserView:
         elif js_value.is_boolean():
             return js_value.to_boolean()
         elif js_value.is_number():
-            return js_value.to_double()
+            # JavaScriptCore reports every number as a double, so give whole numbers as int
+            number = js_value.to_double()
+            return int(number) if number.is_integer() and abs(number) < 2**53 else number
         elif js_value.is_string():
             return js_value.to_string()
         elif js_value.is_object():

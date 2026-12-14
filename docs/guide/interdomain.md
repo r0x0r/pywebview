@@ -23,7 +23,7 @@ title = window.evaluate_js('document.title')
 - If the code returns a promise, pass a `callback`. _pywebview_ waits for the promise and calls the callback with the result.
 - `evaluate_js` wraps your code in a helper and runs it with `eval`.
 
-`window.run_js(code)` runs the code as it is, without a wrapper. It returns nothing and does not report errors. Use it when the page has a Content Security Policy that blocks `unsafe-eval`.
+`window.run_js(code)` runs the code as it is, without a wrapper. It returns the value of the last expression, but does not report errors, resolve promises or serialize DOM nodes and circular references. Use it when the page has a Content Security Policy that blocks `unsafe-eval`.
 
 See the [evaluate_js example](/examples/evaluate_js.html).
 

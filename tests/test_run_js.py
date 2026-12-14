@@ -28,6 +28,10 @@ def test_stringify(window):
     run_test(webview, window, stringify_test)
 
 
+def test_types(window):
+    run_test(webview, window, types_test)
+
+
 def string_test(window):
     result = window.run_js(
         """
@@ -65,3 +69,21 @@ def stringify_test(window):
     """
     )
     assert result == '{"a":420}'
+
+
+def types_test(window):
+    window.events.loaded.wait()
+    cases = {
+        '1 + 1': 2,
+        '1.5': 1.5,
+        'true': True,
+        'false': False,
+        'null': None,
+        'undefined': None,
+        '[1, "a", null]': [1, 'a', None],
+        '({a: 1, b: [true]})': {'a': 1, 'b': [True]},
+        'var x = 3; x * 2': 6,
+    }
+    for script, expected in cases.items():
+        result = window.run_js(script)
+        assert result == expected and type(result) is type(expected), (script, result)

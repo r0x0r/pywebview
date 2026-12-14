@@ -477,9 +477,13 @@ class Window:
     @_before_load_call
     def run_js(self, script: str) -> Any:
         """
-        Run JavaScript code as is without any modifications. Result of the code is
-        not guaranteed to be returned and depends on the platform
+        Run JavaScript code as is, without wrapping it in eval, so it works on pages whose
+        Content Security Policy blocks unsafe-eval. Return the value of the last expression
+        converted to a Python value. Errors in the code are not reported and promises, DOM nodes
+        and cyclic objects are not converted. None is returned when the code returns nothing or
+        when the call is made from the GUI thread, for example in a before_show handler.
         :param script: JavaScript code to run
+        :return: Value of the last expression of the code
         """
         return self.gui.evaluate_js(script, self.uid, False)
 

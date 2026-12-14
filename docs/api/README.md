@@ -953,7 +953,7 @@ Restore a minimized or maximized window. A minimized window that was maximized i
 window.run_js('document.body.style.color = "deepred"')
 ```
 
-Execute Javascript as is without wrapping it in `eval` and helper code. This function does not return a result. `run_js` cannot be called from Javascript, even if the window is reachable through `js_api`.
+Execute Javascript as is without wrapping it in `eval` and helper code. The value of the last expression is returned, converted to a Python value as in `evaluate_js`. Errors in the code are not reported, and promises, DOM nodes and circular references are not converted. `None` is returned when the code returns nothing, or when `run_js` is called from the GUI thread, for example in a `before_show` handler. `run_js` cannot be called from Javascript, even if the window is reachable through `js_api`.
 
 [Example](/examples/run_js.html)
 
