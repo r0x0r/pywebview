@@ -30,6 +30,7 @@
 
 ### 🚀 Improvements
 
+- `EdgeChromium` Update WebView2 runtime to 1.0.4402.50.
 - `All` Improve [uv](https://docs.astral.sh/uv/) support. `uv sync` installs the development tools through a `dev` dependency group, and the development guide describes the uv workflow. The Code Quality and Type Check CI jobs use uv. [#1907](https://github.com/r0x0r/pywebview/pull/1907)
 - `All` Add a [guide](/guide/migration.md) for migrating from 6.x to 7.0.
 - `All` Log a warning when a remote HTTPS page gets the JS API while `IGNORE_SSL_ERRORS` is enabled. [#1878](https://github.com/r0x0r/pywebview/issues/1878)
@@ -46,7 +47,6 @@
 - `All` `window.get_cookies()` returns `webview.Cookie` objects. `Cookie` is a `SimpleCookie` subclass with typed read-only attributes: `name`, `value`, `domain`, `path`, `secure`, `httponly`, `samesite`, `expires` and `max_age`. Cookies that cannot be parsed are left out of the list.
 - `Cocoa` Emit `response_received` for every HTTP response, including images, scripts, stylesheets and `fetch` requests, instead of only navigations.
 - `Cocoa` Report cookie expiry as an HTTP date instead of the `NSDate` description.
-- `EdgeChromium` Update WebView2 runtime to 1.0.4370.26.
 - `Winforms` Frameless windows keep the native resize frame instead of using `FormBorderStyle.None`. Only the caption is removed and, on Windows 11, the border is hidden, so Windows itself handles resizing, Aero Snap, maximize, minimize and restore. The top resize border, which Windows would draw as a white strip, is given to the web view, and an invisible window over it resizes the window from the top edge and the top corners. On Windows 10 a thin native border remains visible on the other sides. A maximized frameless window fills the work area and no longer covers the taskbar. Because the native frame is kept, frameless windows have the system shadow even with `shadow=False`. [#1926](https://github.com/r0x0r/pywebview/issues/1926)
 - `Winforms` Prefer .NET 6+ with a .NET Framework fallback, preserve an application's initialized runtime, select matching WebView2 assemblies, and support CoreCLR folder dialogs on Windows ARM64. Thanks @smparkes. [#1832](https://github.com/r0x0r/pywebview/pull/1832)
 - `Winforms` Move keyboard focus to the menu bar when it is activated, so the menu can be navigated with the keyboard. Thanks @tdeck. [#1835](https://github.com/r0x0r/pywebview/pull/1835)
