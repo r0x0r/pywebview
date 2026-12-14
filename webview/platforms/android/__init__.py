@@ -689,6 +689,7 @@ def evaluate_js(js_code, _, parse_json=True):
                 'evaluate_js() cannot be called from the UI thread on Android. '
                 'Call it from another thread or use run_js().'
             )
+        logger.debug('run_js() called on the GUI thread returns no result')
         app.view.webview.evaluateJavascript(js_code, None)
         return None
 

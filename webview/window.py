@@ -557,6 +557,11 @@ class Window:
 
         if isinstance(result, dict) and result.get('pywebviewJavascriptError420'):
             del result['pywebviewJavascriptError420']
+            if result.get('name') == 'EvalError' and 'unsafe-eval' in str(result.get('message')):
+                logger.warning(
+                    "evaluate_js() needs 'unsafe-eval' in the Content Security Policy of the "
+                    'page. Use run_js(), which works without it.'
+                )
             raise JavascriptException(result)
         return result
 

@@ -1205,6 +1205,9 @@ class BrowserView:
                 self.webview.evaluateJavaScript_completionHandler_(script, handler)
 
         def handler(result, error):
+            if error:
+                logger.warning('Error evaluating JavaScript: %s', error)
+
             if parse_json and result:
                 try:
                     JSResult.result = json.loads(result)

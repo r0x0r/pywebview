@@ -115,6 +115,7 @@ class WinFormsEdgeChrome(WebView2Core):
         if self.on_ui_thread():
             if not parse_json:
                 # run_js() needs no result, and before_show runs before WebView2 is initialized
+                logger.debug('run_js() called on the GUI thread returns no result')
                 self.webview.ExecuteScriptAsync(script)
                 return None
             self.raise_if_in_navigation_completed('evaluate_js')

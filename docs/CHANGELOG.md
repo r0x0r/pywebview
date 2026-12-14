@@ -43,7 +43,9 @@
 - `All` Require `bottle` 0.13 or newer, the first release that works on Python 3.13.
 - `All` Remove the unused `/js_api` endpoint from the built-in HTTP server, along with the `Window.js_api_endpoint` and `BottleServer.js_api_endpoint` attributes. It was left over from the old GTK JS bridge and accepted cross-origin POST requests.
 - `All` Log a warning when a download is blocked because `ALLOW_DOWNLOADS` is disabled, and prevent GTK from starting downloads for unsupported MIME types when downloads are disabled. [#1935](https://github.com/r0x0r/pywebview/issues/1935)
+- `All` `window.evaluate_js()` logs a warning that points to `window.run_js()` when the page's Content Security Policy blocks `unsafe-eval`. It still raises `JavascriptException`.
 - `All` `window.get_cookies()` returns `webview.Cookie` objects. `Cookie` is a `SimpleCookie` subclass with typed read-only attributes: `name`, `value`, `domain`, `path`, `secure`, `httponly`, `samesite`, `expires` and `max_age`. Cookies that cannot be parsed are left out of the list.
+- `Cocoa` Log a warning when `window.run_js()` fails, for example when the script throws or returns a value that cannot be converted. Previously the error was dropped.
 - `Cocoa` Emit `response_received` for every HTTP response, including images, scripts, stylesheets and `fetch` requests, instead of only navigations.
 - `Cocoa` Report cookie expiry as an HTTP date instead of the `NSDate` description.
 - `EdgeChromium` Update WebView2 runtime to 1.0.4370.26.

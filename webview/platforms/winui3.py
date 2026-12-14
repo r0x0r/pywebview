@@ -500,6 +500,7 @@ class WinUI3EdgeChrome(WebView2Core):
                         'from a native UI-thread callback (e.g. a XAML event handler) '
                         'without deadlocking the dispatcher that must deliver it.'
                     )
+                logger.debug('run_js() called on the GUI thread returns no result')
                 callback()
                 return None
 

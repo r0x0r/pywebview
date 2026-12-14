@@ -1,6 +1,7 @@
 import pytest
 
 import webview
+from webview.errors import JavascriptException
 
 from .util import run_test
 
@@ -30,6 +31,14 @@ def test_stringify(window):
 
 def test_types(window):
     run_test(webview, window, types_test)
+
+
+def test_csp():
+    window = webview.create_window(
+        'Run JS CSP test',
+        html='<html><head><meta http-equiv="Content-Security-Policy" content="script-src \'none\'"></head></html>',
+    )
+    run_test(webview, window, csp_test)
 
 
 def string_test(window):
@@ -87,3 +96,10 @@ def types_test(window):
     for script, expected in cases.items():
         result = window.run_js(script)
         assert result == expected and type(result) is type(expected), (script, result)
+
+
+def csp_test(window):
+    window.events.loaded.wait()
+    assert window.run_js('1 + 1') == 2
+    with pytest.raises(JavascriptException):
+        window.evaluate_js('1 + 1')
