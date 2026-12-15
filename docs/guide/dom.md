@@ -43,7 +43,7 @@ element.text = 'New content'
 element.value = 'Luna'
 ```
 
-## Manupulate element
+## Manipulate element
 
 ``` python
 new_container = window.get_element('#new-container')
