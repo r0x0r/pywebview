@@ -120,8 +120,8 @@ Start a GUI loop and display previously created windows. This function must be c
 * `http_server` - enable built-in HTTP server for absolute local paths. For relative paths HTTP server is started automatically and cannot be disabled. For each window, a separate HTTP server is spawned. This option is ignored for non-local URLs.
 * `http_port` - specify a port number for the HTTP server. By default port is randomized.
 * `user_agent` - change user agent string.
-* `private_mode` - Control whether cookies and other persistant objects are stored between session. By default private mode is on and nothing is stored between sessions.
-* `storage_path` - An optional location on hard drive where to store persistant objects like cookies and local storage. By default `~/.pywebview` is used on *nix systems and `%APPDATA%\pywebview` on Windows.
+* `private_mode` - Control whether cookies and other persistent objects are stored between session. By default private mode is on and nothing is stored between sessions.
+* `storage_path` - An optional location on hard drive where to store persistent objects like cookies and local storage. By default `~/.pywebview` is used on *nix systems and `%APPDATA%\pywebview` on Windows.
 * `menu` - Pass a list of Menu objects to create an application menu. See [this example](/examples/menu.html) for usage details.
 * `server` - A custom WSGI server instance. Defaults to BottleServer.
 * `ssl` - If using the default BottleServer (and for now the GTK backend), will use SSL encryption between the webview and the internal server. You need to have `cryptography` pip dependency installed in order to use `ssl`. It is not installed by default.
@@ -254,7 +254,7 @@ DOMEventHandler(callback, prevent_default=False, stop_propagation=False, stop_im
 
 A container for an event handler used to control propagation or default behaviour of the event. If `debounce` is greater than zero, Python event handler is debounced by a specified number of milliseconds. This can be useful for events like `dragover` and `mouseover` that generate a constant stream of events resulting in poor performance.
 
-`DOMEventHandler` can be used to get a full path of droppped files in `drop` event on the Python side. The file path information is stored in `event['dataTransfer']['files'][0]['pywebviewFullPath']` property of the event object. See [this example](/examples/drag_drop.html) for details.
+`DOMEventHandler` can be used to get a full path of dropped files in `drop` event on the Python side. The file path information is stored in `event['dataTransfer']['files'][0]['pywebviewFullPath']` property of the event object. See [this example](/examples/drag_drop.html) for details.
 
 #### Examples
 
@@ -268,7 +268,7 @@ element.events.mouseover += DOMEventHandler(on_click, debounce=500)
 Enum that sets the position of a manipulated DOM element. Possible values are:
 
 * `LastChild` - element is inserted as a last child of the target
-* `FirstChild` - element is inserted as a firt child of the target
+* `FirstChild` - element is inserted as a first child of the target
 * `Before` - element is inserted before the target
 * `After` - element is inserted after the target
 * `Replace` - element is inserted replacing the target
@@ -1200,6 +1200,6 @@ With a frameless _pywebview_ window, A window can be moved or dragged by adding 
 <div class='pywebview-drag-region'>Now window can be moved by dragging this DIV.</div>
 ```
 
-The magic class name can be overriden by re-assigning the `webview.settings['DRAG_REGION_SELECTOR']` property.
+The magic class name can be overridden by re-assigning the `webview.settings['DRAG_REGION_SELECTOR']` property.
 
 [Example](/examples/drag_region.html)
