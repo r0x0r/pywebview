@@ -246,6 +246,7 @@ class BrowserView:
 
         # Create WebView with the configured context
         self.webview = webkit.WebView(user_content_manager=self.manager, web_context=web_context)
+        self.window.webview = self.webview
         self.webview.connect('notify::visible', self.on_webview_ready)
         self.webview.connect('load_changed', self.on_load_finish)
         self.webview.connect('decide-policy', self.on_navigation)
