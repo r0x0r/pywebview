@@ -243,6 +243,7 @@ class BrowserView:
             i.webview.loadHTMLString_baseURL_('', None)
             i.webview.removeFromSuperview()
             i.webview = None
+            i.window.webview = None
 
             i.closed.set()
             if BrowserView.instances == {}:
@@ -848,6 +849,7 @@ class BrowserView:
 
         config = WebKit.WKWebViewConfiguration.alloc().init()
         self.webview = BrowserView.WebKitHost.alloc().initWithFrame_configuration_(rect, config)
+        self.window.webview = self.webview
         self.webview.pywebview_window = window
 
         self._browserDelegate = BrowserView.BrowserDelegate.alloc().init()
