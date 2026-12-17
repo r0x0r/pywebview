@@ -460,8 +460,6 @@ class BrowserView(QMainWindow):
 
         self.js_bridge = BrowserView.JSBridge(self)
 
-        self.is_fullscreen = False
-
         self._file_name_semaphore = Semaphore(0)
         self._current_url_semaphore = Semaphore(0)
 
@@ -857,12 +855,10 @@ class BrowserView(QMainWindow):
             self._before_page_fullscreen = None
 
     def on_fullscreen(self):
-        if self.is_fullscreen:
+        if self.isFullScreen():
             self.showNormal()
         else:
             self.showFullScreen()
-
-        self.is_fullscreen = not self.is_fullscreen
 
     def on_window_size(self, width, height, fix_point):
         geo = self.geometry()
