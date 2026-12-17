@@ -340,12 +340,13 @@ def _png_to_ico(png_path: str) -> str | None:
 
 
 class WinUI3EdgeChrome(WebView2Core):
-    def __init__(self, form: Window, window: _Window, cache_dir: str):
+    def __init__(self, form: 'BrowserView.BrowserForm', window: _Window, cache_dir: str):
         super().__init__(window)
 
-        self.webview = form.content.as_(Grid).find_name('webview').as_(WebView2)
         self.form = form
-        self._drag_hwnd = get_window_from_window_id(form.app_window.id)
+        native = form.window
+        self.webview = native.content.as_(Grid).find_name('webview').as_(WebView2)
+        self._drag_hwnd = get_window_from_window_id(native.app_window.id)
         self.user_data_folder = cache_dir
         self._js_result_semaphores: set[Semaphore] = set()
         self._js_result_lock = Lock()
@@ -396,7 +397,7 @@ class WinUI3EdgeChrome(WebView2Core):
                 if is_master:
                     _fail_main_window_creation(error)
                 else:
-                    _fail_child_window_creation(form, window.uid)
+                    _fail_child_window_creation(native, window.uid)
                 return
 
             # get_results()/controller-option creation/the ensure_core_webview2
@@ -418,7 +419,7 @@ class WinUI3EdgeChrome(WebView2Core):
                 if is_master:
                     _fail_main_window_creation(error)
                 else:
-                    _fail_child_window_creation(form, window.uid)
+                    _fail_child_window_creation(native, window.uid)
                 return
 
             def on_ensure_op_completed(op: IAsyncAction, status: AsyncStatus):
@@ -428,7 +429,7 @@ class WinUI3EdgeChrome(WebView2Core):
                     if is_master:
                         _fail_main_window_creation(error)
                     else:
-                        _fail_child_window_creation(form, window.uid)
+                        _fail_child_window_creation(native, window.uid)
                     return
 
                 _main_window_created.set()
@@ -1076,7 +1077,7 @@ class BrowserView:
             if menu:
                 self.set_window_menu(menu)
 
-            self.browser = WinUI3EdgeChrome(self.window, window, cache_dir)
+            self.browser = WinUI3EdgeChrome(self, window, cache_dir)
             self.window.webview = self.browser.webview
             if not window.focus:
                 windll.user32.SetWindowLongW(
