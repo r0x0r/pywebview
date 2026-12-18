@@ -412,13 +412,14 @@ jobs:
       if: steps.buildozer-cache.outputs.cache-hit != 'true'
       run: |
         sdk="$HOME/.buildozer/android/platform/android-sdk"
-        tools="$ANDROID_HOME/cmdline-tools/latest"
-        mkdir -p "$sdk"
+        # avdmanager discovers platforms relative to its own SDK root.
+        mkdir -p "$sdk/cmdline-tools"
+        cp -r "$ANDROID_HOME/cmdline-tools/latest" "$sdk/cmdline-tools/"
         cp -r "$ANDROID_HOME/licenses" "$sdk/"
-        "$tools/bin/sdkmanager" --sdk_root="$sdk" \
+        "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" \
           platform-tools 'platforms;android-33' "build-tools;$BUILD_TOOLS_VERSION"
         # Buildozer expects tools/bin/sdkmanager even with android.skip_update.
-        ln -s "$tools" "$sdk/tools"
+        ln -s cmdline-tools/latest "$sdk/tools"
 
     # python-for-android builds CPython and its extension modules from source
     # on the runner, so it needs a full autotools toolchain. Most of this is
@@ -464,6 +465,8 @@ jobs:
         APP_ANDROID_SKIP_UPDATE: 'true'
       run: |
         cd tests/android
+        export ANDROID_HOME="$HOME/.buildozer/android/platform/android-sdk"
+        export ANDROID_SDK_ROOT="$ANDROID_HOME"
         # One retry: Gradle resolves its plugins from Maven on every build, and
         # a transient miss there ("Could not find ...") fails an otherwise good
         # build. The retry reuses everything the first attempt built.
