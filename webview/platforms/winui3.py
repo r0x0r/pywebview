@@ -340,12 +340,13 @@ def _png_to_ico(png_path: str) -> str | None:
 
 
 class WinUI3EdgeChrome(WebView2Core):
-    def __init__(self, form: Window, window: _Window, cache_dir: str):
+    def __init__(self, form: 'BrowserView.BrowserForm', window: _Window, cache_dir: str):
         super().__init__(window)
 
-        self.webview = form.content.as_(Grid).find_name('webview').as_(WebView2)
         self.form = form
-        self._drag_hwnd = get_window_from_window_id(form.app_window.id)
+        native = form.window
+        self.webview = native.content.as_(Grid).find_name('webview').as_(WebView2)
+        self._drag_hwnd = get_window_from_window_id(native.app_window.id)
         self.user_data_folder = cache_dir
         self._js_result_semaphores: set[Semaphore] = set()
         self._js_result_lock = Lock()
@@ -396,7 +397,7 @@ class WinUI3EdgeChrome(WebView2Core):
                 if is_master:
                     _fail_main_window_creation(error)
                 else:
-                    _fail_child_window_creation(form, window.uid)
+                    _fail_child_window_creation(native, window.uid)
                 return
 
             # get_results()/controller-option creation/the ensure_core_webview2
@@ -418,7 +419,7 @@ class WinUI3EdgeChrome(WebView2Core):
                 if is_master:
                     _fail_main_window_creation(error)
                 else:
-                    _fail_child_window_creation(form, window.uid)
+                    _fail_child_window_creation(native, window.uid)
                 return
 
             def on_ensure_op_completed(op: IAsyncAction, status: AsyncStatus):
@@ -428,7 +429,7 @@ class WinUI3EdgeChrome(WebView2Core):
                     if is_master:
                         _fail_main_window_creation(error)
                     else:
-                        _fail_child_window_creation(form, window.uid)
+                        _fail_child_window_creation(native, window.uid)
                     return
 
                 _main_window_created.set()
@@ -705,6 +706,9 @@ class WinUI3EdgeChrome(WebView2Core):
         except Exception:
             logger.exception('Exception occurred during on_script_notify')
 
+    def on_fullscreen_changed(self, sender: CoreWebView2, _):
+        self._sync_page_fullscreen(sender.contains_full_screen_element)
+
     def on_new_window_request(
         self, sender: CoreWebView2, args: CoreWebView2NewWindowRequestedEventArgs
     ):
@@ -734,6 +738,7 @@ class WinUI3EdgeChrome(WebView2Core):
 
         sender.core_webview2.add_source_changed(self.on_source_changed)
         sender.core_webview2.add_new_window_requested(self.on_new_window_request)
+        sender.core_webview2.add_contains_full_screen_element_changed(self.on_fullscreen_changed)
         sender.core_webview2.add_web_resource_requested_filter(
             '*', CoreWebView2WebResourceContext.ALL
         )
@@ -1072,7 +1077,7 @@ class BrowserView:
             if menu:
                 self.set_window_menu(menu)
 
-            self.browser = WinUI3EdgeChrome(self.window, window, cache_dir)
+            self.browser = WinUI3EdgeChrome(self, window, cache_dir)
             self.window.webview = self.browser.webview
             if not window.focus:
                 windll.user32.SetWindowLongW(
@@ -1278,6 +1283,9 @@ class BrowserView:
             self.pywebview_window.events.resized.set(*self.get_size())
 
         def on_changed(self, sender: AppWindow, args: AppWindowChangedEventArgs):
+            if args.did_presenter_change and not self.is_fullscreen:
+                self.browser._page_entered_fullscreen = False
+
             if args.did_size_change:
                 scale = self._scale
                 min_width = int(self._min_size[0] * scale)
@@ -1453,9 +1461,14 @@ class BrowserView:
 
             top_level_menu.visibility = Visibility.VISIBLE if has_items else Visibility.COLLAPSED
 
+        @property
+        def is_fullscreen(self):
+            return self.window.app_window.presenter.kind == AppWindowPresenterKind.FULL_SCREEN
+
         @invoke_on_ui_thread
         def toggle_fullscreen(self):
-            if self.window.app_window.presenter.kind == AppWindowPresenterKind.FULL_SCREEN:
+            if self.is_fullscreen:
+                self.browser._page_entered_fullscreen = False
                 self.window.app_window.set_presenter(self.overlapped_presenter)
             else:
                 self.window.app_window.set_presenter(self.full_screen_presenter)

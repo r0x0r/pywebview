@@ -434,6 +434,14 @@ class BrowserView:
                 args.Cancel = True
 
         def on_resize(self, sender, args):
+            if (
+                self.is_fullscreen
+                and self.browser._page_entered_fullscreen
+                and self.WindowState == WinForms.FormWindowState.Normal
+            ):
+                # A native restore left borderless maximization. Restore the frame.
+                self.toggle_fullscreen()
+
             if self.WindowState == WinForms.FormWindowState.Maximized:
                 self.pywebview_window.events.maximized.set()
 
@@ -567,13 +575,16 @@ class BrowserView:
             else:
                 _set_window_menu()
 
-        def toggle_fullscreen(self):
+        def toggle_fullscreen(self, *, from_page=False):
             def _toggle():
                 if not self.is_fullscreen:
                     self.old_size = self.Size
                     self.old_state = self.WindowState
                     self.old_style = self.FormBorderStyle
                     self.old_location = self.Location
+                    if from_page:
+                        self._before_fullscreen = self.WindowState
+                        self._page_restore_bounds = self.RestoreBounds
                     self.old_screen = WinForms.Screen.FromControl(self)
                     self.FormBorderStyle = getattr(WinForms.FormBorderStyle, 'None')
                     self.Bounds = WinForms.Screen.FromControl(self).Bounds
@@ -595,6 +606,7 @@ class BrowserView:
                     # hide window border
                     set_border_color(self.Handle.ToInt32(), DWMWA_COLOR_NONE)
                 else:
+                    self.browser._page_entered_fullscreen = False
                     self.WindowState = WinForms.FormWindowState.Normal
                     self.FormBorderStyle = self.old_style
                     self.is_fullscreen = False
@@ -602,12 +614,20 @@ class BrowserView:
                         screen == self.old_screen for screen in WinForms.Screen.AllScreens
                     )
 
+                    # Explicit API exits always use the original window geometry.
+                    if from_page and self._before_fullscreen == WinForms.FormWindowState.Maximized:
+                        self.old_location = self._page_restore_bounds.Location
+                        self.old_size = self._page_restore_bounds.Size
+
                     if not valid_location:
                         self.Size = self.old_size
                         self.CenterToScreen()
                     else:
                         self.Location = self.old_location
                         self.Size = self.old_size
+
+                    if from_page:
+                        self.WindowState = self._before_fullscreen
 
                     # enable window rounding
                     dwm_set_window_attribute(

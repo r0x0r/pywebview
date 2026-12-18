@@ -292,6 +292,12 @@ class WinFormsEdgeChrome(WebView2Core):
         except Exception:
             logger.exception('Exception occurred during on_script_notify')
 
+    def on_fullscreen_changed(self, sender, _):
+        self._sync_page_fullscreen(sender.ContainsFullScreenElement)
+
+    def _toggle_page_fullscreen(self):
+        self.form.toggle_fullscreen(from_page=True)
+
     def on_new_window_request(self, sender, args):
         args.set_Handled(True)
         self._handle_new_window_request(str(args.get_Uri()))
@@ -310,6 +316,7 @@ class WinFormsEdgeChrome(WebView2Core):
 
         self.webview.CoreWebView2.SourceChanged += self.on_source_changed
         sender.CoreWebView2.NewWindowRequested += self.on_new_window_request
+        sender.CoreWebView2.ContainsFullScreenElementChanged += self.on_fullscreen_changed
         sender.CoreWebView2.AddWebResourceRequestedFilter('*', CoreWebView2WebResourceContext.All)
         sender.CoreWebView2.WebResourceResponseReceived += self.on_web_resource_response
         sender.CoreWebView2.WebResourceRequested += self.on_web_resource_request

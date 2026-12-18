@@ -181,7 +181,7 @@ class BrowserView:
         self.webview.setWebViewClient(webview_client)
 
         self._chrome_callback_wrapper = EventCallbackWrapper(chrome_callback)
-        self._chrome_client = chrome_client = PyWebChromeClient()
+        self._chrome_client = chrome_client = PyWebChromeClient(activity)
         chrome_client.setCallback(self._chrome_callback_wrapper)
         self.webview.setWebChromeClient(chrome_client)
 
@@ -328,8 +328,13 @@ class BrowserView:
                 if hasattr(self, '_webview_client') and self._webview_client:
                     self._webview_client.destroy()
 
-                self.webview.destroy()
-                self.webview = None
+                try:
+                    chrome_client = getattr(self, '_chrome_client', None)
+                    if chrome_client is not None:
+                        chrome_client.onHideCustomView()
+                finally:
+                    self.webview.destroy()
+                    self.webview = None
             except Exception as e:
                 logger.error(f'Error during dismiss: {e}')
             finally:

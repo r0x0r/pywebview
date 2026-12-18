@@ -460,8 +460,6 @@ class BrowserView(QMainWindow):
 
         self.js_bridge = BrowserView.JSBridge(self)
 
-        self.is_fullscreen = False
-
         self._file_name_semaphore = Semaphore(0)
         self._current_url_semaphore = Semaphore(0)
 
@@ -577,6 +575,15 @@ class BrowserView(QMainWindow):
             else:
                 self.profile.setUrlRequestInterceptor(self.request_interceptor)
             self.webview.setPage(page)
+            page.settings().setAttribute(
+                QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True
+            )
+            page.fullScreenRequested.connect(self.on_page_fullscreen)
+            self._before_page_fullscreen = None
+            self._exit_fullscreen = page.action(QWebPage.WebAction.ExitFullScreen)
+            self._exit_fullscreen.setShortcut('Esc')
+            self._exit_fullscreen.setEnabled(False)
+            self.addAction(self._exit_fullscreen)
 
             # The navigation handler is the last page using the profile to be deleted. A Python
             # slot on its destroyed signal can crash PyQt5, so deleted pages are looked up instead.
@@ -804,6 +811,10 @@ class BrowserView(QMainWindow):
 
         # A maximized window that is minimized has both states
         state = self.windowState()
+        if e.oldState() & QtCore.Qt.WindowFullScreen and not self.isFullScreen():
+            # The window manager can leave fullscreen while the page is still fullscreen.
+            self._before_page_fullscreen = None
+
         if state & QtCore.Qt.WindowMinimized:
             self.pywebview_window.events.minimized.set()
         elif state & QtCore.Qt.WindowMaximized:
@@ -835,13 +846,25 @@ class BrowserView(QMainWindow):
     def on_destroy_window(self):
         self.close()
 
+    def on_page_fullscreen(self, request):
+        entering = request.toggleOn()
+        request.accept()
+        self._exit_fullscreen.setEnabled(entering)
+        if entering:
+            if self._before_page_fullscreen is None and not self.isFullScreen():
+                self._before_page_fullscreen = self.windowState()
+                self.showFullScreen()
+        elif self._before_page_fullscreen is not None:
+            previous = self._before_page_fullscreen
+            self._before_page_fullscreen = None
+            self.setWindowState(previous)
+
     def on_fullscreen(self):
-        if self.is_fullscreen:
+        self._before_page_fullscreen = None
+        if self.isFullScreen():
             self.showNormal()
         else:
             self.showFullScreen()
-
-        self.is_fullscreen = not self.is_fullscreen
 
     def on_window_size(self, width, height, fix_point):
         geo = self.geometry()
