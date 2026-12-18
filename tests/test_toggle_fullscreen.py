@@ -1,5 +1,7 @@
+import json
 import os
 import time
+from concurrent.futures import Future
 
 import pytest
 
@@ -29,15 +31,35 @@ def wait_for_fullscreen(window, is_fullscreen, expected):
 
 @pytest.mark.skipif(os.environ.get('PYWEBVIEW_GUI') != 'winui3', reason='WinUI3 only')
 def test_winui3_element_fullscreen():
+    from winrt.microsoft.ui.xaml import FocusState
+
     from webview.platforms.winui3 import BrowserView
 
     @BrowserView.BrowserForm.invoke_on_ui_thread
     def enter(form):
-        # Grant user activation without depending on desktop focus or cursor position.
-        return form.browser.webview.core_webview2.call_dev_tools_protocol_method_async(
+        # WebView2 requires native control focus in addition to user activation.
+        control = form.browser.webview
+        assert control.focus(FocusState.PROGRAMMATIC), 'Could not focus WebView2'
+        result = Future()
+
+        def completed(op, status):
+            try:
+                result.set_result(json.loads(op.get_results()))
+            except Exception as error:
+                result.set_exception(error)
+
+        op = control.core_webview2.call_dev_tools_protocol_method_async(
             'Runtime.evaluate',
-            '{"expression":"document.body.requestFullscreen()", "userGesture":true}',
+            json.dumps(
+                {
+                    'expression': 'document.body.requestFullscreen()',
+                    'userGesture': True,
+                    'awaitPromise': True,
+                }
+            ),
         )
+        op.completed = completed
+        return result
 
     @BrowserView.BrowserForm.invoke_on_ui_thread
     def is_fullscreen(form):
@@ -45,7 +67,8 @@ def test_winui3_element_fullscreen():
 
     def check(window):
         form = BrowserView.instances[window.uid]
-        enter(form)
+        response = enter(form).result(timeout=5)
+        assert 'exceptionDetails' not in response, response
         wait_for_fullscreen(window, lambda: is_fullscreen(form), True)
         window.run_js('document.exitFullscreen()')
         wait_for_fullscreen(window, lambda: is_fullscreen(form), False)
