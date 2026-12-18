@@ -34,6 +34,8 @@ android.extra_manifest_application_arguments = ./manifest_application.xml
 # Required for an unattended build. Without it build-tools is never installed
 # and the build fails later with "Aidl not found".
 android.accept_sdk_license = True
+# CI provisions the SDK before the build and overrides this with APP_ANDROID_SKIP_UPDATE.
+android.skip_update = False
 # p4a otherwise byte-compiles with `-OO` and ships only .pyc: pytest collects by
 # filename and so finds nothing, and -OO strips every assert statement.
 android.no-byte-compile-python = True
