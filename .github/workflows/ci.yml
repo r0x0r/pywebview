@@ -412,12 +412,13 @@ jobs:
       if: steps.buildozer-cache.outputs.cache-hit != 'true'
       run: |
         sdk="$HOME/.buildozer/android/platform/android-sdk"
+        tools="$ANDROID_HOME/cmdline-tools/latest"
         mkdir -p "$sdk"
         cp -r "$ANDROID_HOME/licenses" "$sdk/"
-        # Buildozer expects tools/bin/sdkmanager even with android.skip_update.
-        ln -s "$ANDROID_HOME/cmdline-tools/latest" "$sdk/tools"
-        sdkmanager --sdk_root="$sdk" \
+        "$tools/bin/sdkmanager" --sdk_root="$sdk" \
           platform-tools 'platforms;android-33' "build-tools;$BUILD_TOOLS_VERSION"
+        # Buildozer expects tools/bin/sdkmanager even with android.skip_update.
+        ln -s "$tools" "$sdk/tools"
 
     # python-for-android builds CPython and its extension modules from source
     # on the runner, so it needs a full autotools toolchain. Most of this is
