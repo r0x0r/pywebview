@@ -1,5 +1,7 @@
 import time
+from unittest.mock import Mock, call
 
+import pytest
 from bottle import Bottle
 
 import webview
@@ -33,6 +35,34 @@ def test_element_fullscreen():
                       onclick="this.requestFullscreen()">Fullscreen</button>"""
     window = webview.create_window('Element fullscreen', html=html)
     run_test(webview, window, element_fullscreen_test)
+
+
+@pytest.mark.parametrize('chrome_client', ['missing', 'ready', 'raises'])
+def test_dismiss_webview(monkeypatch, chrome_client):
+    from webview.platforms import android
+
+    monkeypatch.setattr(android, 'run_on_ui_thread', lambda func: func)
+    monkeypatch.setitem(android._state, 'private_mode', False)
+    monkeypatch.setattr(android, '_retained_proxies', [])
+    monkeypatch.setattr(android, 'app', Mock())
+    monkeypatch.setattr(android.BrowserView, 'create_webview', lambda self: None)
+
+    view = android.BrowserView(webview.create_window('Dismiss', html=HTML))
+    native = Mock()
+    view.webview = native.webview
+    expected = []
+    if chrome_client != 'missing':
+        view._chrome_client = native.chrome
+        expected.append(call.chrome.onHideCustomView())
+        if chrome_client == 'raises':
+            native.chrome.onHideCustomView.side_effect = RuntimeError('Cannot hide custom view')
+
+    view.dismiss()
+    view.dismiss()
+
+    assert native.mock_calls == [*expected, call.webview.destroy()]
+    assert view.webview is None
+    android.app.stop.assert_called_once_with()
 
 
 def element_fullscreen_test(window):
