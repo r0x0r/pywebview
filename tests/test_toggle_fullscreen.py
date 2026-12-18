@@ -19,14 +19,14 @@ def toggle_fullscreen(window):
     window.toggle_fullscreen()
 
 
-def wait_for_fullscreen(window, is_fullscreen, expected):
+def wait_for_fullscreen(window, read_state, expected_page, expected_native):
     for _ in range(50):
         page = window.evaluate_js('!!document.fullscreenElement')
-        native = is_fullscreen()
-        if page == native == expected:
+        native = read_state()
+        if page == expected_page and native == expected_native:
             return
         time.sleep(0.1)
-    raise AssertionError(f'Expected fullscreen={expected}, got {page=}, {native=}')
+    raise AssertionError(f'{expected_page=}, {expected_native=}, got {page=}, {native=}')
 
 
 @pytest.mark.skipif(os.environ.get('PYWEBVIEW_GUI') != 'winui3', reason='WinUI3 only')
@@ -36,10 +36,13 @@ def test_winui3_element_fullscreen():
     from webview.platforms.winui3 import BrowserView
 
     @BrowserView.BrowserForm.invoke_on_ui_thread
+    def focus(form):
+        form.window.activate()
+        assert form.browser.webview.focus(FocusState.PROGRAMMATIC), 'Could not focus WebView2'
+
+    @BrowserView.BrowserForm.invoke_on_ui_thread
     def enter(form):
-        # WebView2 requires native control focus in addition to user activation.
         control = form.browser.webview
-        assert control.focus(FocusState.PROGRAMMATIC), 'Could not focus WebView2'
         result = Future()
 
         def completed(op, status):
@@ -67,18 +70,83 @@ def test_winui3_element_fullscreen():
 
     def check(window):
         form = BrowserView.instances[window.uid]
+        # Focus can reach the renderer after the XAML focus call returns.
+        focus(form)
+        for _ in range(50):
+            if window.evaluate_js('document.hasFocus()'):
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError('The WebView2 document did not receive focus')
+
         response = enter(form).result(timeout=5)
         assert 'exceptionDetails' not in response, response
-        wait_for_fullscreen(window, lambda: is_fullscreen(form), True)
+        wait_for_fullscreen(window, lambda: is_fullscreen(form), True, True)
         window.run_js('document.exitFullscreen()')
-        wait_for_fullscreen(window, lambda: is_fullscreen(form), False)
+        wait_for_fullscreen(window, lambda: is_fullscreen(form), False, False)
 
     window = webview.create_window('Element fullscreen', html='<body>Fullscreen</body>')
     run_test(webview, window, check)
 
 
+@pytest.mark.skipif(
+    os.environ.get('PYWEBVIEW_GUI') not in ('winui3', 'edgechromium'), reason='WebView2 only'
+)
+def test_webview2_page_fullscreen_restoration():
+    def check(window):
+        form = window.gui.BrowserView.instances[window.uid]
+
+        if os.environ['PYWEBVIEW_GUI'] == 'winui3':
+            invoke = type(form).invoke_on_ui_thread(lambda self, fn: fn())
+
+            def on_ui(fn):
+                return invoke(form, fn)
+        else:
+            from System import Func, Object
+
+            def on_ui(fn):
+                return form.Invoke(Func[Object](fn))
+
+        # Drive the same entry/exit notifications on both native hosts.
+        def page(entering):
+            on_ui(lambda: form.browser._sync_page_fullscreen(entering))
+
+        def fullscreen():
+            return on_ui(lambda: form.is_fullscreen)
+
+        page(True)
+        assert fullscreen()
+        page(False)
+        assert not fullscreen()
+
+        page(True)
+        window.toggle_fullscreen()
+        assert not fullscreen()
+        window.toggle_fullscreen()
+        assert fullscreen()
+        page(False)
+        assert fullscreen()
+
+        page(True)
+        page(False)
+        assert fullscreen()
+
+    window = webview.create_window('WebView2 fullscreen restoration', html='<body>Test</body>')
+    run_test(webview, window, check)
+
+
 @pytest.mark.skipif(os.environ.get('PYWEBVIEW_GUI') != 'qt', reason='Qt only')
-def test_qt_toggle_during_element_fullscreen():
+@pytest.mark.parametrize(
+    'initial, actions, expected',
+    [
+        ('maximized', (), 'maximized'),
+        ('maximized', ('toggle',), 'normal'),
+        ('normal', ('toggle', 'toggle'), 'fullscreen'),
+        ('normal', ('maximize',), 'maximized'),
+        ('fullscreen', (), 'fullscreen'),
+    ],
+)
+def test_qt_toggle_during_element_fullscreen(initial, actions, expected):
     pytest.importorskip('qtpy.QtWebEngineWidgets')
     from qtpy.QtCore import QObject, Qt, Signal, Slot
     from qtpy.QtTest import QTest
@@ -93,22 +161,42 @@ def test_qt_toggle_during_element_fullscreen():
 
         @Slot()
         def read_fullscreen(self):
-            self.fullscreen = window.native.isFullScreen()
+            native = window.native
+            if native.isFullScreen():
+                self.state = 'fullscreen'
+            elif native.isMaximized():
+                self.state = 'maximized'
+            else:
+                self.state = 'normal'
 
-        def is_fullscreen(self):
+        def window_state(self):
             self.read_state.emit()
-            return self.fullscreen
+            return self.state
 
     driver = Driver()
     driver.click.connect(driver.click_page, Qt.ConnectionType.BlockingQueuedConnection)
     driver.read_state.connect(driver.read_fullscreen, Qt.ConnectionType.BlockingQueuedConnection)
 
     def check(window):
+        if initial == 'maximized':
+            window.maximize()
+        elif initial == 'fullscreen':
+            window.toggle_fullscreen()
+        assert driver.window_state() == initial
+
         driver.click.emit()
-        wait_for_fullscreen(window, driver.is_fullscreen, True)
-        window.toggle_fullscreen()
-        # The state read queues behind the toggle on the GUI thread.
-        assert not driver.is_fullscreen()
+        wait_for_fullscreen(window, driver.window_state, True, 'fullscreen')
+        for index, action in enumerate(actions):
+            if action == 'toggle':
+                window.toggle_fullscreen()
+                assert driver.window_state() == ('normal' if index == 0 else 'fullscreen')
+            else:
+                window.maximize()
+                assert driver.window_state() == 'maximized'
+
+        assert window.evaluate_js('!!document.fullscreenElement')
+        window.run_js('document.exitFullscreen()')
+        wait_for_fullscreen(window, driver.window_state, False, expected)
 
     html = '<body onclick="document.body.requestFullscreen()">Fullscreen</body>'
     window = webview.create_window('Element fullscreen', html=html)
