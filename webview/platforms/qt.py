@@ -811,6 +811,10 @@ class BrowserView(QMainWindow):
 
         # A maximized window that is minimized has both states
         state = self.windowState()
+        if e.oldState() & QtCore.Qt.WindowFullScreen and not self.isFullScreen():
+            # The window manager can leave fullscreen while the page is still fullscreen.
+            self._before_page_fullscreen = None
+
         if state & QtCore.Qt.WindowMinimized:
             self.pywebview_window.events.minimized.set()
         elif state & QtCore.Qt.WindowMaximized:
@@ -851,10 +855,12 @@ class BrowserView(QMainWindow):
                 self._before_page_fullscreen = self.windowState()
                 self.showFullScreen()
         elif self._before_page_fullscreen is not None:
-            self.setWindowState(self._before_page_fullscreen)
+            previous = self._before_page_fullscreen
             self._before_page_fullscreen = None
+            self.setWindowState(previous)
 
     def on_fullscreen(self):
+        self._before_page_fullscreen = None
         if self.isFullScreen():
             self.showNormal()
         else:
