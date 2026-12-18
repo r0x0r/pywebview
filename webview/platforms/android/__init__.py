@@ -328,9 +328,13 @@ class BrowserView:
                 if hasattr(self, '_webview_client') and self._webview_client:
                     self._webview_client.destroy()
 
-                self._chrome_client.onHideCustomView()
-                self.webview.destroy()
-                self.webview = None
+                try:
+                    chrome_client = getattr(self, '_chrome_client', None)
+                    if chrome_client is not None:
+                        chrome_client.onHideCustomView()
+                finally:
+                    self.webview.destroy()
+                    self.webview = None
             except Exception as e:
                 logger.error(f'Error during dismiss: {e}')
             finally:
