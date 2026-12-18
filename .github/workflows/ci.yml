@@ -355,6 +355,8 @@ jobs:
   tests-android:
     name: Android
     runs-on: ubuntu-22.04
+    env:
+      BUILD_TOOLS_VERSION: '37.0.0'
     # A cold python-for-android build (SDK + NDK download, then CPython built
     # from source) does not fit in the 20-30 minutes the other jobs get. This is
     # per-job, so it does not affect them. GitHub-hosted runners cap at 360.
@@ -401,9 +403,21 @@ jobs:
         path: |
           ~/.buildozer
           tests/android/.buildozer
-        key: ${{ runner.os }}-buildozer-v1
-        restore-keys: |
-          ${{ runner.os }}-buildozer-
+        key: ${{ runner.os }}-android-sdk-${{ env.BUILD_TOOLS_VERSION }}-v1
+
+    # Buildozer 1.6.0 drops the hyphen from preview package IDs when selecting
+    # the latest build tools (https://github.com/kivy/buildozer/issues/2067).
+    # Provision its private SDK with the runner's sdkmanager and accepted licenses.
+    - name: Install Android SDK packages
+      if: steps.buildozer-cache.outputs.cache-hit != 'true'
+      run: |
+        sdk="$HOME/.buildozer/android/platform/android-sdk"
+        mkdir -p "$sdk"
+        cp -r "$ANDROID_HOME/licenses" "$sdk/"
+        # Buildozer expects tools/bin/sdkmanager even with android.skip_update.
+        ln -s "$ANDROID_HOME/cmdline-tools/latest" "$sdk/tools"
+        sdkmanager --sdk_root="$sdk" \
+          platform-tools 'platforms;android-33' "build-tools;$BUILD_TOOLS_VERSION"
 
     # python-for-android builds CPython and its extension modules from source
     # on the runner, so it needs a full autotools toolchain. Most of this is
@@ -446,6 +460,7 @@ jobs:
         # this env override is the supported route - see specparser.py's
         # _override_config_from_envs.)
         APP_ANDROID_ARCHS: x86_64
+        APP_ANDROID_SKIP_UPDATE: 'true'
       run: |
         cd tests/android
         # One retry: Gradle resolves its plugins from Maven on every build, and
@@ -460,7 +475,7 @@ jobs:
         path: |
           ~/.buildozer
           tests/android/.buildozer
-        key: ${{ runner.os }}-buildozer-v1
+        key: ${{ runner.os }}-android-sdk-${{ env.BUILD_TOOLS_VERSION }}-v1
 
     - name: Run tests on emulator
       uses: reactivecircus/android-emulator-runner@v2
