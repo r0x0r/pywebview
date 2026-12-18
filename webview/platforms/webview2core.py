@@ -73,11 +73,14 @@ class WebView2Core(ABC):
         if entering:
             if not self.form.is_fullscreen:
                 self._page_entered_fullscreen = True
-                self.form.toggle_fullscreen()
+                self._toggle_page_fullscreen()
         elif self._page_entered_fullscreen:
             self._page_entered_fullscreen = False
             if self.form.is_fullscreen:
-                self.form.toggle_fullscreen()
+                self._toggle_page_fullscreen()
+
+    def _toggle_page_fullscreen(self):
+        self.form.toggle_fullscreen()
 
     def get_current_url(self):
         return self.url
