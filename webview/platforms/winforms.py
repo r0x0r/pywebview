@@ -434,6 +434,16 @@ class BrowserView:
                 args.Cancel = True
 
         def on_resize(self, sender, args):
+            if (
+                self.is_fullscreen
+                and self.browser._page_entered_fullscreen
+                and self.WindowState == WinForms.FormWindowState.Normal
+            ):
+                # A native restore left borderless maximization. Restore the frame
+                # without reapplying a previous maximized state on page exit.
+                self._before_fullscreen = self.WindowState
+                self.toggle_fullscreen()
+
             if self.WindowState == WinForms.FormWindowState.Maximized:
                 self.pywebview_window.events.maximized.set()
 
@@ -600,6 +610,7 @@ class BrowserView:
                     # hide window border
                     set_border_color(self.Handle.ToInt32(), DWMWA_COLOR_NONE)
                 else:
+                    self.browser._page_entered_fullscreen = False
                     self.WindowState = WinForms.FormWindowState.Normal
                     self.FormBorderStyle = self.old_style
                     self.is_fullscreen = False

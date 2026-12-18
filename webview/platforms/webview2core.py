@@ -68,7 +68,8 @@ class WebView2Core(ABC):
         self.user_data_folder: str | None = None
 
     def _sync_page_fullscreen(self, entering: bool):
-        # Only undo a transition we made. The app can start or go fullscreen itself.
+        # Both hosts clear the flag when native fullscreen ends, even if the page
+        # stays fullscreen. A later native entry then belongs to the application.
         if entering:
             if not self.form.is_fullscreen:
                 self._page_entered_fullscreen = True

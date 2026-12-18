@@ -1283,6 +1283,9 @@ class BrowserView:
             self.pywebview_window.events.resized.set(*self.get_size())
 
         def on_changed(self, sender: AppWindow, args: AppWindowChangedEventArgs):
+            if args.did_presenter_change and not self.is_fullscreen:
+                self.browser._page_entered_fullscreen = False
+
             if args.did_size_change:
                 scale = self._scale
                 min_width = int(self._min_size[0] * scale)
@@ -1465,6 +1468,7 @@ class BrowserView:
         @invoke_on_ui_thread
         def toggle_fullscreen(self):
             if self.is_fullscreen:
+                self.browser._page_entered_fullscreen = False
                 self.window.app_window.set_presenter(self.overlapped_presenter)
             else:
                 self.window.app_window.set_presenter(self.full_screen_presenter)
