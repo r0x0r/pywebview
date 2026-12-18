@@ -119,6 +119,37 @@ def test_webview2_page_fullscreen_restoration():
         page(False)
         assert not fullscreen()
 
+        if os.environ['PYWEBVIEW_GUI'] == 'edgechromium':
+            from System.Windows.Forms import FormWindowState
+
+            def state():
+                return on_ui(lambda: form.WindowState)
+
+            window.maximize()
+            assert state() == FormWindowState.Maximized
+            page(True)
+            assert fullscreen()
+            page(False)
+            assert not fullscreen()
+            assert state() == FormWindowState.Maximized
+
+            # An explicit exit takes precedence over the page's saved state.
+            page(True)
+            window.toggle_fullscreen()
+            assert state() == FormWindowState.Normal
+            page(False)
+            assert state() == FormWindowState.Normal
+
+            window.maximize()
+            assert state() == FormWindowState.Maximized
+            window.toggle_fullscreen()
+            assert fullscreen()
+            window.events.maximized.clear()
+            window.toggle_fullscreen()
+            assert not fullscreen()
+            assert state() == FormWindowState.Normal
+            assert not window.events.maximized.is_set()
+
         page(True)
         window.toggle_fullscreen()
         assert not fullscreen()
