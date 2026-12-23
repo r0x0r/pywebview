@@ -91,3 +91,21 @@ def test_root_path():
         conn.close()
     finally:
         server.stop()
+
+
+def test_hash_in_path(tmp_path):
+    """A # in a file or folder name is part of the path, and one after the file is a fragment."""
+    folder = tmp_path / 'C#'
+    folder.mkdir()
+    (folder / 'index.html').write_text('<title>index</title>')
+    (folder / 'a#b.html').write_text('<title>a#b</title>')
+    window = webview.create_window('Hash in path test', f'{folder / "index.html"}#/route')
+    run_test(webview, window, assert_hash_in_path, (folder,))
+
+
+def assert_hash_in_path(window, folder):
+    assert window.evaluate_js('[document.title, location.hash]') == ['index', '#/route']
+
+    window.load_url(str(folder / 'a#b.html'))
+    assert window.events.loaded.wait(10)
+    assert window.evaluate_js('[document.title, location.hash]') == ['a#b', '']
