@@ -133,6 +133,7 @@
 - `QT` The `resized` event fires when a window is resized back to the size it was created with.
 - `QT` A window created with `fullscreen=True` opens fullscreen. It was opened at its normal size, because positioning and showing the window undid fullscreen.
 - `QT` Fix a crash in `window.clear_cookies()`, which used the cookie store from a background thread.
+- `QT` The `qt5` extra skips PyQt5 5.15.12, which crashes when the application starts.
 - `QT` `Request.method` in the `request_sent` event is a string instead of a `QByteArray`, so the request can be serialized to JSON.
 - `QT` Fix confirmation dialogs showing only one button, `request_sent` header values being replaced with their keys, `evaluate_js()` hanging on some PySide versions and a `KeyError` when closing a window. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `QT` `navigator.permissions.query()` reports `granted` for the camera and microphone after a page is given access to them. It always reported `prompt`, because the `--use-fake-ui-for-media-stream` Chromium flag granted access without recording the permission. The flag is removed; access is still granted without asking the user, as before. Thanks @jchu634. [#1915](https://github.com/r0x0r/pywebview/issues/1915)
