@@ -892,14 +892,10 @@ def js_bridge_call(
             files = event['dataTransfer'].get('files', [])
             matched: list[tuple[str, str | None]] = []
             for file in files:
-                path = [
-                    item
-                    for item in _dnd_state['paths']
-                    if urllib.parse.unquote(item[0]) == file['name']
-                ]
+                path = [item for item in _dnd_state['paths'] if item[0] == file['name']]
                 if path:
                     _dnd_state['paths'].remove(path[0])
-                    matched.append((file['name'], urllib.parse.unquote(path[0][1])))
+                    matched.append((file['name'], path[0][1]))
                 else:
                     matched.append((file['name'], None))
 
