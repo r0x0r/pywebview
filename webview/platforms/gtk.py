@@ -5,6 +5,7 @@ import pathlib
 import sys
 from threading import Semaphore, Thread, current_thread, main_thread
 from typing import Any
+from urllib.parse import unquote
 from uuid import uuid1
 
 import webview
@@ -390,7 +391,7 @@ class BrowserView:
                     try:
                         path, _ = glib.filename_from_uri(value)
                     except Exception:
-                        path = value.replace('file://', '')
+                        path = unquote(value.replace('file://', ''))
                     files.append((os.path.basename(path), path))
                 elif value.startswith('/') and os.path.exists(value):
                     # Handle direct paths (e.g., `/home/user/file.txt`)

@@ -260,23 +260,23 @@ class BrowserView(QMainWindow):
             menu.exec_(event.globalPos())
 
         def dragEnterEvent(self, e):
-            if e.mimeData().hasUrls and _dnd_state['num_listeners'] > 0:
+            if e.mimeData().hasUrls() and _dnd_state['num_listeners'] > 0:
                 e.acceptProposedAction()
 
             return super().dragEnterEvent(e)
 
         def dragMoveEvent(self, e):
-            if e.mimeData().hasUrls and _dnd_state['num_listeners'] > 0:
+            if e.mimeData().hasUrls() and _dnd_state['num_listeners'] > 0:
                 e.acceptProposedAction()
 
             return super().dragMoveEvent(e)
 
         def dropEvent(self, e):
-            if e.mimeData().hasUrls and _dnd_state['num_listeners'] > 0:
+            if e.mimeData().hasUrls() and _dnd_state['num_listeners'] > 0:
                 files = [
-                    (os.path.basename(value.toString()), value.toString().replace('file://', ''))
+                    (os.path.basename(value.toLocalFile()), value.toLocalFile())
                     for value in e.mimeData().urls()
-                    if value.toString().startswith('file://')
+                    if value.isLocalFile()
                 ]
                 _dnd_state['paths'] += files
 

@@ -708,6 +708,31 @@ class TestJsBridgeHardening:
         assert handled.acquire(timeout=2)
         assert received[-2:] == [['/left/a.txt'], [None]]
 
+    @pytest.mark.parametrize('path', ['/dir/a%20b.txt', '/dir/100%25.txt', '/my%20dir/a.txt'])
+    def test_drop_path_with_literal_percent_escape(self, monkeypatch, path):
+        from webview.dom import _dnd_state
+
+        name = path.rpartition('/')[2]
+        monkeypatch.setitem(_dnd_state, 'paths', [(name, path)])
+        monkeypatch.setitem(_dnd_state, 'dropped', None)
+        window = webview.create_window('DOM')
+        window._js_api_token = 'document-token'
+        received = []
+        handled = threading.Event()
+
+        def handler(event):
+            received.append(event['dataTransfer']['files'][0].get('pywebviewFullPath'))
+            handled.set()
+
+        window.dom._elements['node'] = SimpleNamespace(_event_listeners={'id': ('drop', handler)})
+        event = {'type': 'drop', 'timeStamp': 1.5, 'dataTransfer': {'files': [{'name': name}]}}
+        param = {'event': event, 'nodeId': 'node', 'handlerId': 'id'}
+        js_bridge_call(
+            window, 'pywebviewEventHandler', param, 'id', 'document-token', 'https://a.example/'
+        )
+        assert handled.wait(2)
+        assert received == [path]
+
     @pytest.mark.parametrize('func_name', ['target', 'pywebviewStateUpdate'])
     def test_api_and_state_calls_need_an_allowed_origin(self, func_name):
         window = webview.create_window('DOM')
