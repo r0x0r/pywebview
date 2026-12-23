@@ -980,7 +980,7 @@ def js_bridge_call(
 
     def _call():
         try:
-            retval = {'value': json.dumps(call_maybe_async(func, *param))}
+            retval = {'value': json.dumps(call_maybe_async(func, *param), allow_nan=False)}
         except Exception as e:
             stack = traceback.format_exc()
             logger.error(stack)
