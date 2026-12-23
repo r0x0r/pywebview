@@ -176,6 +176,9 @@ class Api:
     def get_double_quote(self):
         return 'te"st'
 
+    def get_nan(self):
+        return {'values': [1.5, float('nan')]}
+
     def raise_exception(self):
         raise Api.ApiTestException()
 
@@ -202,6 +205,8 @@ def js_bridge(window):
 
 def exception(window):
     assert_js(window, 'raise_exception', 'error')
+    # NaN is not valid JSON, so the page could not parse it and its promise never settled
+    assert_js(window, 'get_nan', 'error')
 
 
 def concurrent(window):
