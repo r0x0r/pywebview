@@ -725,8 +725,11 @@ class Window:
             return None
         if is_local_url(url) and server and server.address and server.common_path is not None:
             path, suffix = split_local_url(url)
-            path = os.path.relpath(path, server.common_path).replace(os.sep, '/')
-            path = path.replace('#', '%23').replace('?', '%3F')
+            is_file = os.path.exists(abspath(path))
+            if path:
+                path = os.path.relpath(path, server.common_path).replace(os.sep, '/')
+            if is_file:  # anything else, such as a WSGI route, may already be encoded
+                path = path.replace('%', '%25').replace('#', '%23').replace('?', '%3F')
             return urljoin(server.address, path + suffix)
         return url
 
