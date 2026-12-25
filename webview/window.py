@@ -34,6 +34,7 @@ from webview.util import (
     js_api_origin,
     parse_file_type,
     protected_message,
+    split_local_url,
 )
 from webview.util import base_uri as get_base_uri
 
@@ -705,7 +706,7 @@ class Window:
         root_path = getattr(server, 'root_path', None)
         if not root_path:
             return False
-        path = os.path.normcase(abspath(url.split('#')[0].split('?')[0]))
+        path = os.path.normcase(abspath(split_local_url(url)[0]))
         root = os.path.normcase(root_path)
         try:
             outside = os.path.commonpath([path, root]) != root
@@ -723,8 +724,13 @@ class Window:
         if not isinstance(url, str):
             return None
         if is_local_url(url) and server and server.address and server.common_path is not None:
-            path = os.path.relpath(url, server.common_path).replace(os.sep, '/')
-            return urljoin(server.address, path)
+            path, suffix = split_local_url(url)
+            is_file = os.path.exists(abspath(path))
+            if path:
+                path = os.path.relpath(path, server.common_path).replace(os.sep, '/')
+            if is_file:  # anything else, such as a WSGI route, may already be encoded
+                path = path.replace('%', '%25').replace('#', '%23').replace('?', '%3F')
+            return urljoin(server.address, path + suffix)
         return url
 
 

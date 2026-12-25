@@ -2,6 +2,7 @@ import http.client
 import os
 
 import pytest
+from bottle import Bottle
 
 import webview
 from webview.http import BottleServer
@@ -91,3 +92,55 @@ def test_root_path():
         conn.close()
     finally:
         server.stop()
+
+
+def test_hash_in_path(tmp_path):
+    """A # in a file or folder name is part of the path, and one after the file is a fragment."""
+    folder = tmp_path / 'C#'
+    folder.mkdir()
+    (folder / 'index.html').write_text('<title>index</title>')
+    (folder / 'a#b.html').write_text('<title>a#b</title>')
+    (folder / 'a%23#b.html').write_text('<title>a%23#b</title>')
+    window = webview.create_window('Hash in path test', f'{folder / "index.html"}#/route')
+    run_test(webview, window, assert_hash_in_path, (folder,))
+
+
+def assert_hash_in_path(window, folder):
+    assert window.evaluate_js('[document.title, location.hash]') == ['index', '#/route']
+
+    window.load_url(str(folder / 'a#b.html'))
+    assert window.events.loaded.wait(10)
+    assert window.evaluate_js('[document.title, location.hash]') == ['a#b', '']
+
+    window.load_url(str(folder / 'a%23#b.html'))
+    assert window.events.loaded.wait(10)
+    assert window.evaluate_js('[document.title, location.hash]') == ['a%23#b', '']
+
+
+@pytest.mark.parametrize('suffix', ['#/../../sibling.html', '?x=/../../sibling.html'])
+def test_dots_after_path(tmp_path, suffix):
+    """The .. in a query or fragment does not move the served folder up."""
+    folder = tmp_path / 'app'
+    folder.mkdir()
+    (folder / 'index.html').touch()
+    (tmp_path / 'sibling.html').touch()
+    _, _, server = BottleServer.start_server([f'{folder / "index.html"}{suffix}'], None)
+    server.stop()
+    assert server.root_path == str(folder)
+
+
+def test_wsgi_query_and_fragment():
+    """A URL with only a query or fragment is relative to the root of a WSGI app."""
+    app = Bottle()
+    app.route('/', callback=lambda: '<title>root</title>')
+    window = webview.create_window('WSGI query test', app)
+    run_test(webview, window, assert_wsgi_query_and_fragment)
+
+
+def assert_wsgi_query_and_fragment(window):
+    window.load_url('?page=2')
+    assert window.events.loaded.wait(10)
+    assert window.evaluate_js('[location.pathname, location.search]') == ['/', '?page=2']
+
+    window.load_url('#/route')
+    assert window.real_url == f'{window._server.address}#/route'
