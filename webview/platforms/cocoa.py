@@ -4,7 +4,6 @@ import atexit
 import json
 import logging
 import os
-import urllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import formatdate
@@ -666,19 +665,11 @@ class BrowserView:
                     )
                 }
                 urls = pboard.readObjectsForClasses_options_(classes, options) or []
+                # path() is decoded and has no trailing slash for folders
                 files = [
-                    (
-                        os.path.basename(os.path.dirname(file_path))
-                        if os.path.isdir(file_path)
-                        else os.path.basename(file_path),
-                        file_path,
-                    )
+                    (os.path.basename(file_path), file_path)
                     for url in urls
-                    for file_path in [
-                        urllib.parse.unquote(
-                            url.filePathURL().absoluteString().replace('file://', '')
-                        )
-                    ]
+                    for file_path in [str(url.filePathURL().path())]
                     if os.path.isdir(file_path) or os.path.isfile(file_path)
                 ]
 
