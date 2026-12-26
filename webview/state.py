@@ -33,6 +33,9 @@ class State(dict):
     def __init__(self, window: Any) -> None:
         self.__event_handlers: list[Callable[..., Any]] = []
         self.__window = window
+        # Keys set while no page is loaded, in the order they were set
+        self.__pending_keys: dict[str, None] = {}
+        window.events.loaded += self.__send_pending
 
     def __notify_handlers(self, type: StateEventType, key: str, value: Any = None) -> None:
         def notify_handlers():
@@ -53,17 +56,24 @@ class State(dict):
             self.__notify_handlers(StateEventType.CHANGE, key, value)
             return
 
-        def update_and_notify():
-            self.__window._run_js_api_js(
-                f'window.pywebview.state[{json.dumps(_HALT_UPDATE + key)}] = '
-                f"JSON.parse('{escape_string(json.dumps(value))}')"
-            )
-            self.__notify_handlers(StateEventType.CHANGE, key, value)
-
         if self.__window.events.loaded.is_set():
-            update_and_notify()
+            self.__send(key, value)
         else:
-            self.__window.events.loaded += update_and_notify
+            self.__pending_keys[key] = None
+
+    def __send(self, key: str, value: Any) -> None:
+        self.__window._run_js_api_js(
+            f'window.pywebview.state[{json.dumps(_HALT_UPDATE + key)}] = '
+            f"JSON.parse('{escape_string(json.dumps(value))}')"
+        )
+        self.__notify_handlers(StateEventType.CHANGE, key, value)
+
+    def __send_pending(self) -> None:
+        """Send the current values of the keys set before the page loaded, once."""
+        pending, self.__pending_keys = self.__pending_keys, {}
+        for key in pending:
+            if key in self:
+                self.__send(key, self[key])
 
     def _delete_state_value(self, key: str, should_update_js: bool = True) -> Any:
         """Internal method to delete state values, used by both __delattr__ and __delitem__"""
