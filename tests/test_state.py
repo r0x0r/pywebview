@@ -1,5 +1,5 @@
 import json
-from threading import Lock
+from threading import Lock, Semaphore
 
 import pytest
 
@@ -22,6 +22,16 @@ def test_state(window):
 def test_state_before_start(window):
     window.state.test = 420
     run_test(webview, window, before_start_test)
+
+
+def test_state_before_start_reload(window):
+    changes = []
+    window.state += lambda event, key, value: changes.append((event, key, value))
+    window.state.test = 420
+    loaded = Semaphore(0)
+    # Added after the state is set, so it runs after the state is sent to the page
+    window.events.loaded += lambda: loaded.release()
+    run_test(webview, window, before_start_reload_test, (loaded, changes))
 
 
 def test_state_from_js(window):
@@ -115,6 +125,17 @@ def state_test(window):
 
 def before_start_test(window):
     assert window.evaluate_js('pywebview.state.test === 420')
+
+
+def before_start_reload_test(window, loaded, changes):
+    assert loaded.acquire(timeout=10)
+    window.state.test = 421
+
+    window.load_html('<html><body>Reloaded</body></html>')
+    assert loaded.acquire(timeout=10)
+    assert window.evaluate_js('pywebview.state.test') == 421
+    assert window.state.test == 421
+    assert changes == [('change', 'test', 420), ('change', 'test', 421)]
 
 
 def state_from_js_test(window):
