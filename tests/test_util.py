@@ -1079,6 +1079,7 @@ class TestState:
         window = webview.create_window('State')
         monkeypatch.setattr(window, '_run_js_api_js', Mock())
         if loaded:
+            window.events.before_load.set()
             window.events.loaded.set()
         changes: Queue = Queue()
         window.state += lambda type, key, value: changes.put((type, key, value))
@@ -1109,7 +1110,7 @@ class TestState:
 
     def test_delete(self, monkeypatch):
         window, changes = self._window(monkeypatch)
-        window.state.update(a=1, b=2)  # dict.update stores without sending
+        dict.update(window.state, a=1, b=2)  # stores without sending
 
         del window.state.a
         assert changes.get(timeout=2) == ('delete', 'a', 1)
