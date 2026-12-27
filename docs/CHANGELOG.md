@@ -53,6 +53,7 @@
 
 ### 🐞 Bug fixes
 
+- `All` Fix `window.state.update()`, `setdefault()`, `pop()`, `popitem()`, `clear()` and `|=` changing the state in Python without sending the change to the page or firing state events.
 - `All` Fix `repr()` and `str()` of `window.dom.window`, which raised `TypeError`.
 - `All` Fix `window.dom.window.node` and `evaluate_js` returning an empty list for an object with a `length` property, such as the window object. Only array-like objects other than plain objects, such as `NodeList` and `arguments`, are converted to lists.
 - `All` Fix `element.attributes` overwriting the `data-pywebview-id` attribute, which pywebview uses to find the element. Assigning it is ignored, as when an element is created with attributes.
