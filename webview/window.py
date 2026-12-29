@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -363,9 +364,7 @@ class Window:
         """ "
         Load a CSS stylesheet into the current web view window
         """
-        sanitized_css = stylesheet.replace('\n', '').replace('\r', '').replace('"', "'")
-        js_code = f'pywebview._loadCss("{sanitized_css}")'
-        self.run_js(js_code)
+        self.run_js(f'pywebview._loadCss({json.dumps(stylesheet)})')
 
     @_shown_call
     def set_title(self, title: str) -> None:
