@@ -53,7 +53,6 @@
 
 ### 🐞 Bug fixes
 
-- `All` Fix `window.state.update()`, `setdefault()`, `pop()`, `popitem()`, `clear()` and `|=` changing the state in Python without sending the change to the page or firing state events.
 - `All` Fix `repr()` and `str()` of `window.dom.window`, which raised `TypeError`.
 - `All` Fix `window.dom.window.node` and `evaluate_js` returning an empty list for an object with a `length` property, such as the window object. Only array-like objects other than plain objects, such as `NodeList` and `arguments`, are converted to lists.
 - `All` Fix `element.attributes` overwriting the `data-pywebview-id` attribute, which pywebview uses to find the element. Assigning it is ignored, as when an element is created with attributes.
@@ -87,6 +86,7 @@
 - `All` Fix `evaluate_js()` hanging forever when the window closes before the script returns. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fail immediately with `WebViewException` instead of waiting 20 seconds when a `Window` method is called on the main thread before `webview.start()`.
 - `All` Fix a server error from the built-in HTTP server when a page requested its root URL, `/`. It now answers with 404 Not Found. [#1930](https://github.com/r0x0r/pywebview/issues/1930)
+- `All` Fix `window.state.update()`, `setdefault()`, `pop()`, `popitem()`, `clear()` and `|=` changing the state in Python without sending the change to the page or firing state events. Thanks @PettingFishV. [#1958](https://github.com/r0x0r/pywebview/pull/1958)
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.
 - `Android` `window.get_cookies()` returns HttpOnly cookies set by the built-in HTTP server. It read cookies from `document.cookie`, which does not include HttpOnly cookies.
 - `Android` `window.maximize()` logs a warning that maximizing is not supported instead of raising `AttributeError`.
