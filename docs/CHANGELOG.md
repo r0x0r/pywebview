@@ -76,7 +76,6 @@
 - `All` Stop the HTTP server dedicated to a window when the window closes. Servers started for windows created after `webview.start()` and by `load_url()` were never stopped, so every such window left a port and a thread behind.
 - `All` Start HTTP servers for windows created after `webview.start()`, and for `load_url()`, with the `ssl`, `server` and `server_args` given to `webview.start()`. They used plain HTTP and the default server class. A `server` passed to `create_window()` still takes precedence; its default is now `None`, meaning the class given to `webview.start()`.
 - `All` Fix the built-in HTTP server never sending its no-cache headers, so the web engine could show stale copies of local files after they changed. `bottle.static_file()` returns its own response, which replaced the headers set on the global one.
-- `All` Reject the promise of a JS API call whose Python function returns `NaN` or `Infinity`, which are not valid JSON. The promise previously never settled.
 - `All` Fix infinite recursion when a `js_api` object references a `webview.Window`. Function discovery no longer walks into `window.native`, and the new `webview.settings['JS_API_MAX_DEPTH']` (default 10) limits how deep nested `js_api` objects are walked. [#1838](https://github.com/r0x0r/pywebview/pull/1838)
 - `All` Fix a custom `server` class passed to `create_window()` being ignored, `load_url()` starting a new HTTP server on every call, and mutable default arguments (`menu`, `server_args`, `localization`) being shared between calls. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fix `window.state` values containing an apostrophe breaking pywebview initialisation in the page. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
@@ -87,6 +86,7 @@
 - `All` Fix `evaluate_js()` hanging forever when the window closes before the script returns. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fail immediately with `WebViewException` instead of waiting 20 seconds when a `Window` method is called on the main thread before `webview.start()`.
 - `All` Fix a server error from the built-in HTTP server when a page requested its root URL, `/`. It now answers with 404 Not Found. [#1930](https://github.com/r0x0r/pywebview/issues/1930)
+- `All` Reject the promise of a JS API call whose Python function returns `NaN` or `Infinity`, which are not valid JSON. The promise previously never settled. Thanks @Yuki638. [#1955](https://github.com/r0x0r/pywebview/pull/1955)
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.
 - `Android` `window.get_cookies()` returns HttpOnly cookies set by the built-in HTTP server. It read cookies from `document.cookie`, which does not include HttpOnly cookies.
 - `Android` `window.maximize()` logs a warning that maximizing is not supported instead of raising `AttributeError`.
