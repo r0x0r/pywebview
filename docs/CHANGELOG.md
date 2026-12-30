@@ -30,7 +30,7 @@
 
 ### 🚀 Improvements
 
-- `EdgeChromium` Update WebView2 runtime to 1.0.4402.50.
+- `EdgeChromium` Update WebView2 runtime to 1.0.4443.33.
 - `All` Improve [uv](https://docs.astral.sh/uv/) support. `uv sync` installs the development tools through a `dev` dependency group, and the development guide describes the uv workflow. The Code Quality and Type Check CI jobs use uv. [#1907](https://github.com/r0x0r/pywebview/pull/1907)
 - `All` Add a [guide](/guide/migration.md) for migrating from 6.x to 7.0.
 - `All` Log a warning when a remote HTTPS page gets the JS API while `IGNORE_SSL_ERRORS` is enabled. [#1878](https://github.com/r0x0r/pywebview/issues/1878)
