@@ -30,7 +30,7 @@
 
 ### 🚀 Improvements
 
-- `EdgeChromium` Update WebView2 runtime to 1.0.4402.50.
+- `EdgeChromium` Update WebView2 runtime to 1.0.4443.33.
 - `All` Improve [uv](https://docs.astral.sh/uv/) support. `uv sync` installs the development tools through a `dev` dependency group, and the development guide describes the uv workflow. The Code Quality and Type Check CI jobs use uv. [#1907](https://github.com/r0x0r/pywebview/pull/1907)
 - `All` Add a [guide](/guide/migration.md) for migrating from 6.x to 7.0.
 - `All` Log a warning when a remote HTTPS page gets the JS API while `IGNORE_SSL_ERRORS` is enabled. [#1878](https://github.com/r0x0r/pywebview/issues/1878)
@@ -86,6 +86,7 @@
 - `All` Fix `evaluate_js()` hanging forever when the window closes before the script returns. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fail immediately with `WebViewException` instead of waiting 20 seconds when a `Window` method is called on the main thread before `webview.start()`.
 - `All` Fix a server error from the built-in HTTP server when a page requested its root URL, `/`. It now answers with 404 Not Found. [#1930](https://github.com/r0x0r/pywebview/issues/1930)
+- `All` Reject the promise of a JS API call whose Python function returns `NaN` or `Infinity`, which are not valid JSON. The promise previously never settled. Thanks @Yuki638. [#1955](https://github.com/r0x0r/pywebview/pull/1955)
 - `All` Fix `window.state.update()`, `setdefault()`, `pop()`, `popitem()`, `clear()` and `|=` changing the state in Python without sending the change to the page or firing state events. Thanks @PettingFishV. [#1958](https://github.com/r0x0r/pywebview/pull/1958)
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.
 - `Android` `window.get_cookies()` returns HttpOnly cookies set by the built-in HTTP server. It read cookies from `document.cookie`, which does not include HttpOnly cookies.
