@@ -350,6 +350,7 @@ class WinUI3EdgeChrome(WebView2Core):
         self._js_result_semaphores: set[Semaphore] = set()
         self._js_result_lock = Lock()
         self._is_ready = False
+        self._response_token = None
         self._pending_load: tuple[str, str, str] | None = None
 
         self.webview.add_core_webview2_initialized(self.on_webview_ready)
@@ -737,8 +738,11 @@ class WinUI3EdgeChrome(WebView2Core):
         sender.core_webview2.add_web_resource_requested_filter(
             '*', CoreWebView2WebResourceContext.ALL
         )
-        sender.core_webview2.add_web_resource_response_received(self.on_web_resource_response)
         sender.core_webview2.add_web_resource_requested(self.on_web_resource_request)
+        self.pywebview_window.events.response_received._on_handlers_changed = (
+            self.on_response_handlers_changed
+        )
+        self.update_response_handler()
 
         if self._should_ignore_ssl():
             sender.core_webview2.add_server_certificate_error_detected(self.on_certificate_error)
@@ -811,6 +815,28 @@ class WinUI3EdgeChrome(WebView2Core):
         except Exception:
             logger.exception('Error opening download destination picker')
             deferral.complete()
+
+    def on_response_handlers_changed(self):
+        if self.webview.dispatcher_queue.has_thread_access:
+            self.update_response_handler()
+        else:
+            _enqueue(self.webview.dispatcher_queue, self.update_response_handler)
+
+    def update_response_handler(self):
+        # WebView2 keeps every response body in memory until the next navigation while
+        # WebResourceResponseReceived has a handler, so attach it only when it is needed
+        core_webview = self.webview.core_webview2
+        needed = len(self.pywebview_window.events.response_received) > 0
+        if core_webview is None or needed == (self._response_token is not None):
+            return
+
+        if needed:
+            self._response_token = core_webview.add_web_resource_response_received(
+                self.on_web_resource_response
+            )
+        else:
+            core_webview.remove_web_resource_response_received(self._response_token)
+            self._response_token = None
 
     def on_web_resource_response(
         self, sender: CoreWebView2, args: CoreWebView2WebResourceResponseReceivedEventArgs
@@ -1163,6 +1189,7 @@ class BrowserView:
             core_webview = self.browser.webview.core_webview2
             process_id = int(core_webview.browser_process_id) if core_webview else 0
             exit_application = Application.current.exit
+            self.pywebview_window.events.response_received._on_handlers_changed = None
             self.browser.webview.close()
 
             # Idempotent: on_close can run for a form whose uid was never

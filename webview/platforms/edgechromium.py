@@ -95,6 +95,7 @@ class WinFormsEdgeChrome(WebView2Core):
 
         self.js_results = {}
         self._in_navigation_completed = False
+        self._response_handler_attached = False
         self.webview.Dock = WinForms.DockStyle.Fill
         self.webview.BringToFront()
         self.webview.CoreWebView2InitializationCompleted += self.on_webview_ready
@@ -311,8 +312,11 @@ class WinFormsEdgeChrome(WebView2Core):
         self.webview.CoreWebView2.SourceChanged += self.on_source_changed
         sender.CoreWebView2.NewWindowRequested += self.on_new_window_request
         sender.CoreWebView2.AddWebResourceRequestedFilter('*', CoreWebView2WebResourceContext.All)
-        sender.CoreWebView2.WebResourceResponseReceived += self.on_web_resource_response
         sender.CoreWebView2.WebResourceRequested += self.on_web_resource_request
+        self.pywebview_window.events.response_received._on_handlers_changed = (
+            self.on_response_handlers_changed
+        )
+        self.update_response_handler()
 
         if self._should_ignore_ssl():
             sender.CoreWebView2.ServerCertificateErrorDetected += self.on_certificate_error
@@ -363,6 +367,28 @@ class WinFormsEdgeChrome(WebView2Core):
         if self.pywebview_window.transparent:
             self.form.Show()
             self.form.Activate()
+
+    def on_response_handlers_changed(self):
+        if self.on_ui_thread():
+            self.update_response_handler()
+            return
+        try:
+            self.webview.BeginInvoke(Action(self.update_response_handler))
+        except Exception:
+            logger.exception('Error updating the web resource response handler')
+
+    def update_response_handler(self):
+        # WebView2 keeps every response body in memory until the next navigation while
+        # WebResourceResponseReceived has a handler, so attach it only when it is needed
+        needed = len(self.pywebview_window.events.response_received) > 0
+        if self.webview.IsDisposed or needed == self._response_handler_attached:
+            return
+
+        if needed:
+            self.webview.CoreWebView2.WebResourceResponseReceived += self.on_web_resource_response
+        else:
+            self.webview.CoreWebView2.WebResourceResponseReceived -= self.on_web_resource_response
+        self._response_handler_attached = needed
 
     def on_web_resource_response(self, sender, args):
         if not len(self.pywebview_window.events.response_received):

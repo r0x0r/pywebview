@@ -43,6 +43,9 @@ class Event:
         # Called in the thread that fires the event, before the handlers, so that state they
         # update follows the order in which the backend fires events
         self._internal: list[Callable[[], None]] = []
+        # Set by a backend that listens to the native event only while there are handlers. Called
+        # in the thread that adds or removes a handler
+        self._on_handlers_changed: Callable[[], None] | None = None
         self._should_lock = should_lock
         self._name = name
         self._event = threading.Event()
@@ -133,14 +136,20 @@ class Event:
     def clear(self) -> None:
         return self._event.clear()
 
+    def _handlers_changed(self) -> None:
+        if self._on_handlers_changed is not None:
+            self._on_handlers_changed()
+
     def __add__(self, item: Callable[..., Any]) -> Self:
         self._check_handler(item)
         self._items.append(item)
+        self._handlers_changed()
         return self
 
     def __sub__(self, item: Callable[..., Any]) -> Self:
         if item in self._items:
             self._items.remove(item)
+            self._handlers_changed()
         else:
             logger.warning(f'Event handler {item} not found')
         return self

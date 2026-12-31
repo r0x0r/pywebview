@@ -385,6 +385,7 @@ class BrowserView:
 
             core_webview = self.browser.webview.CoreWebView2
             process_id = int(core_webview.BrowserProcessId) if core_webview else 0
+            self.pywebview_window.events.response_received._on_handlers_changed = None
             self.browser.webview.Dispose()
 
             # SystemEvents is static and would keep the closed form alive

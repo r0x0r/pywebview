@@ -1,5 +1,5 @@
 import os
-from threading import Lock
+from threading import Event, Lock
 
 import pytest
 from bottle import Bottle
@@ -61,3 +61,26 @@ def response_test(window, exceptions, lock):
     assert lock.acquire(timeout=10)
     if len(exceptions) > 0:
         raise exceptions[0]
+
+
+@pytest.mark.skipif(
+    _qt_without_response_event(),
+    reason='response_received requires Qt 6.6 or newer',
+)
+def test_response_event_late_handler(window):
+    run_test(webview, window, late_handler_test)
+
+
+def late_handler_test(window):
+    # Backends can listen to responses only while there is a handler, so add, remove and add it
+    # again after the page is loaded
+    for _ in range(2):
+        received = Event()
+
+        def on_response(response):
+            received.set()
+
+        window.events.response_received += on_response
+        window.load_url(window.get_current_url())
+        assert received.wait(10)
+        window.events.response_received -= on_response
