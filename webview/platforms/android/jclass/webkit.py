@@ -74,6 +74,8 @@ class PyWebChromeClient(JavaClass, metaclass=MetaJavaClass):
     """
 
     __javaclass__ = 'com/pywebview/PyWebChromeClient'
+    __javaconstructor__ = [('(Landroid/app/Activity;)V', False)]
+    onHideCustomView = JavaMethod('()V')
     setCallback = JavaMethod('(Lcom/pywebview/EventCallbackWrapper;)V')
 
 
