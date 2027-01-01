@@ -1284,6 +1284,18 @@ class TestHelpers:
             settings['c'] = 1
         with pytest.raises(KeyError):
             del settings['a']
+        with pytest.raises(KeyError):
+            settings |= {'c': 1}
+        assert dict(settings) == {'a': 3, 'b': 2}
+        settings |= {'a': 4}
+        assert dict(settings) == {'a': 4, 'b': 2}
+        with pytest.raises(KeyError):
+            settings.update({'a': 5, 'c': 1})
+        # A rejected update must not apply the entries before the new key
+        assert dict(settings) == {'a': 4, 'b': 2}
+        with pytest.raises(KeyError):
+            settings.clear()
+        assert dict(settings) == {'a': 4, 'b': 2}
 
     @pytest.mark.parametrize(
         'url, local',

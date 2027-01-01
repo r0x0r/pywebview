@@ -53,6 +53,7 @@
 
 ### 🐞 Bug fixes
 
+- `All` Fix `webview.settings |= {...}` adding new keys despite settings only allowing existing keys to be modified. A rejected `settings.update()` also no longer applies the entries before the new key, and `settings.clear()` raises instead of silently doing nothing.
 - `All` Fix `repr()` and `str()` of `window.dom.window`, which raised `TypeError`.
 - `All` Fix `window.dom.window.node` and `evaluate_js` returning an empty list for an object with a `length` property, such as the window object. Only array-like objects other than plain objects, such as `NodeList` and `arguments`, are converted to lists.
 - `All` Fix `element.attributes` overwriting the `data-pywebview-id` attribute, which pywebview uses to find the element. Assigning it is ignored, as when an element is created with attributes.
