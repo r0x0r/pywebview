@@ -24,6 +24,19 @@ Runs pywebview's pytest suite on an Android device or emulator. This is what the
 `--arch` cannot be passed through to p4a; buildozer derives its own from the
 spec.
 
+## Android SDK in CI
+
+On a cache miss, CI installs API 33 and the pinned Build Tools into Buildozer's
+SDK. It sets `APP_ANDROID_SKIP_UPDATE=true` for the APK build to keep Buildozer
+from selecting a preview package with an invalid ID
+([kivy/buildozer#2067](https://github.com/kivy/buildozer/issues/2067)).
+Local builds still let Buildozer manage the SDK by default.
+
+Changing `BUILD_TOOLS_VERSION` starts a fresh cache. For other toolchain changes,
+bump the cache key suffix in both the restore and save steps. Check that the first
+run installs the SDK packages and saves the cache. A second run on the same PR
+should restore the exact key and skip SDK installation.
+
 ## Reading the log
 
 `ci_check.sh` publishes the device log three ways, in increasing order of detail:
