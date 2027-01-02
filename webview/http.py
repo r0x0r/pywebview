@@ -21,7 +21,6 @@ import uuid
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-import bottle
 from typing_extensions import TypedDict, Unpack
 
 from .util import abspath, is_app, is_local_url, split_local_url
@@ -123,6 +122,8 @@ class BottleServer:
             if common_path is not None and not os.path.isdir(abspath(common_path)):
                 common_path = os.path.dirname(common_path)
             logger.debug(f'Common path for local URLs: {common_path}')
+            import bottle
+
             app = bottle.Bottle()
 
             @app.route('/<file:path>')

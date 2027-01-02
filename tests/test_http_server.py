@@ -1,5 +1,7 @@
 import http.client
 import os
+import subprocess
+import sys
 
 import pytest
 from bottle import Bottle
@@ -13,6 +15,12 @@ from .util import assert_js, run_test
 class Api:
     def test(self):
         return 'JS Api is working too'
+
+
+def test_import_does_not_load_bottle():
+    code = 'import sys, webview; sys.exit("bottle" in sys.modules)'
+    # NOTE: Use a separate progress because this one already has bottle loaded
+    subprocess.run([sys.executable, '-c', code], check=True)
 
 
 def test_start():
