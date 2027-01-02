@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -34,6 +35,7 @@ from webview.util import (
     js_api_origin,
     parse_file_type,
     protected_message,
+    split_local_url,
 )
 from webview.util import base_uri as get_base_uri
 
@@ -363,9 +365,7 @@ class Window:
         """ "
         Load a CSS stylesheet into the current web view window
         """
-        sanitized_css = stylesheet.replace('\n', '').replace('\r', '').replace('"', "'")
-        js_code = f'pywebview._loadCss("{sanitized_css}")'
-        self.run_js(js_code)
+        self.run_js(f'pywebview._loadCss({json.dumps(stylesheet)})')
 
     @_shown_call
     def set_title(self, title: str) -> None:
@@ -705,7 +705,7 @@ class Window:
         root_path = getattr(server, 'root_path', None)
         if not root_path:
             return False
-        path = os.path.normcase(abspath(url.split('#')[0].split('?')[0]))
+        path = os.path.normcase(abspath(split_local_url(url)[0]))
         root = os.path.normcase(root_path)
         try:
             outside = os.path.commonpath([path, root]) != root
@@ -723,8 +723,18 @@ class Window:
         if not isinstance(url, str):
             return None
         if is_local_url(url) and server and server.address and server.common_path is not None:
-            path = os.path.relpath(url, server.common_path).replace(os.sep, '/')
-            return urljoin(server.address, path)
+            if getattr(server, 'serves_files', True):
+                path, suffix = split_local_url(url)
+                is_file = os.path.exists(abspath(path))
+            else:  # a WSGI route, even if a file with the same name exists
+                path = url.split('#')[0].split('?')[0]
+                suffix = url[len(path) :]
+                is_file = False
+            if path:
+                path = os.path.relpath(path, server.common_path).replace(os.sep, '/')
+            if is_file:  # anything else may already be encoded
+                path = path.replace('%', '%25').replace('#', '%23').replace('?', '%3F')
+            return urljoin(server.address, path + suffix)
         return url
 
 

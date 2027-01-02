@@ -33,7 +33,7 @@ pywebview.state = (function() {
       var oldValue = target[key];
 
       if (oldValue === value) {
-        return
+        return true; // a falsy value throws a TypeError in strict mode
       }
 
       target[key] = value;
@@ -61,9 +61,8 @@ pywebview.state = (function() {
           pywebview._jsApiCallback('pywebviewStateDelete', key, (Math.random() + "").substring(2));
         }
         target.dispatchEvent(new CustomEvent('delete', {detail: {key: key, value: oldValue}}))
-        return true;
       }
-      return false;
+      return true;
     }
   })
 })();

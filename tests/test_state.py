@@ -53,6 +53,10 @@ def test_delete_none(window):
     run_test(webview, window, delete_none_test)
 
 
+def test_unchanged_from_strict_js(window):
+    run_test(webview, window, unchanged_from_strict_js_test)
+
+
 def test_event_change(window):
     run_test(webview, window, event_change_test)
 
@@ -224,6 +228,20 @@ def delete_none_test(window):
         pass
     else:
         raise AssertionError('deleting a missing key should raise KeyError')
+
+
+def unchanged_from_strict_js_test(window):
+    window.state.test = 420
+    window.evaluate_js(
+        """
+        (function() {
+            'use strict';
+            pywebview.state.test = 420;
+            delete pywebview.state.missing;
+        })()
+        """
+    )
+    assert window.state.test == 420
 
 
 def event_change_test(window):
