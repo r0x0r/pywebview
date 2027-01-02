@@ -129,23 +129,24 @@ def dict_methods_test(window, changes):
     def keys():
         return window.evaluate_js('Object.keys(pywebview.state).sort()')
 
-    window.state.update({'a': 1}, b=2)
+    # 'self' is a valid key for dict.update()
+    window.state.update({'a': 1}, self=2)
     window.state |= {'c': 3}
     assert window.state.setdefault('d', 4) == 4
     assert window.state.setdefault('d', 5) == 4
-    assert keys() == ['a', 'b', 'c', 'd']
+    assert keys() == ['a', 'c', 'd', 'self']
 
     assert window.state.pop('a') == 1
     assert window.state.pop('a', None) is None
     assert window.state.popitem() == ('d', 4)
-    assert keys() == ['b', 'c']
+    assert keys() == ['c', 'self']
 
     window.state.clear()
     assert keys() == []
 
     # handlers run in their own threads
     time.sleep(0.5)
-    assert sorted(str(event) for event, _, _ in changes) == ['change'] * 4 + ['delete'] * 4
+    assert sorted(event.value for event, _, _ in changes) == ['change'] * 4 + ['delete'] * 4
 
 
 def delete_before_start_test(window):

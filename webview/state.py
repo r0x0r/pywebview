@@ -108,7 +108,7 @@ class State(dict):
 
     # dict's own versions of these write to the storage directly, so the page and the handlers
     # would miss the change
-    def update(self, *args: Any, **kwargs: Any) -> None:
+    def update(self, /, *args: Any, **kwargs: Any) -> None:
         for key, value in dict(*args, **kwargs).items():
             self._set_state_value(key, value)
 
