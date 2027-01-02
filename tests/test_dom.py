@@ -1,3 +1,6 @@
+import os
+import sys
+from threading import Event
 from time import sleep
 
 import pytest
@@ -68,6 +71,53 @@ def test_manipulation_modes(window):
 
 def test_events(window):
     run_test(webview, window, events_test)
+
+
+@pytest.mark.skipif(
+    sys.platform != 'darwin' or os.environ.get('PYWEBVIEW_GUI', 'cocoa') != 'cocoa',
+    reason='Cocoa drop handling',
+)
+def test_cocoa_drop_folder_path(window, tmp_path, monkeypatch):
+    import AppKit
+    import Foundation
+    from PyObjCTools import AppHelper
+
+    from webview.dom import _dnd_state
+
+    class DraggingInfo(AppKit.NSObject):
+        def draggingSource(self):
+            return None
+
+        def draggingPasteboard(self):
+            return self.pasteboard
+
+        def draggingLocation(self):
+            return Foundation.NSMakePoint(10, 10)
+
+        def draggingSourceOperationMask(self):
+            return AppKit.NSDragOperationCopy
+
+    monkeypatch.setitem(_dnd_state, 'num_listeners', 0)
+    monkeypatch.setitem(_dnd_state, 'paths', [])
+    folder = tmp_path / 'folder'
+    folder.mkdir()
+
+    def drop_test(window):
+        window.dom.document.events.drop += DOMEventHandler(lambda e: None)
+        info = DraggingInfo.alloc().init()
+        info.pasteboard = AppKit.NSPasteboard.pasteboardWithUniqueName()
+        info.pasteboard.writeObjects_([Foundation.NSURL.fileURLWithPath_(str(folder))])
+        done = Event()
+
+        def drop():
+            window.native.webview.performDragOperation_(info)
+            done.set()
+
+        AppHelper.callAfter(drop)
+        assert done.wait(5)
+        assert _dnd_state['paths'] == [('folder', str(folder))]
+
+    run_test(webview, window, drop_test)
 
 
 def test_manipulation_errors(window):
