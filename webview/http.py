@@ -24,7 +24,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 import bottle
 from typing_extensions import TypedDict, Unpack
 
-from .util import abspath, is_app, is_local_url
+from .util import abspath, is_app, is_local_url, split_local_url
 
 logger = logging.getLogger('pywebview')
 global_server = None
@@ -118,7 +118,7 @@ class BottleServer:
             common_path = '.'
             server.serves_files = False
         else:
-            local_urls = [u.split('#')[0] for u in urls if is_local_url(u)]
+            local_urls = [split_local_url(u)[0] for u in urls if is_local_url(u)]
             common_path = os.path.commonpath(local_urls) if local_urls else None
             if common_path is not None and not os.path.isdir(abspath(common_path)):
                 common_path = os.path.dirname(common_path)

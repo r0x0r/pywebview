@@ -338,6 +338,22 @@ def abspath(path: str) -> str:
     return os.path.normpath(path)
 
 
+def split_local_url(url: str) -> tuple[str, str]:
+    """
+    Split a local URL into a file path and the query and fragment that follow it. A # or ? can
+    also be part of a file or folder name, so the longest path that exists is used.
+    """
+
+    def exists(path: str) -> bool:
+        # abspath drops the name before a .., so index.html#/.. would pass for its folder
+        parents = (path[: m.start()] for m in re.finditer(r'[\\/]\.\.(?=[\\/]|$)', path))
+        return os.path.exists(abspath(path)) and all(os.path.isdir(abspath(p)) for p in parents)
+
+    cuts = [len(url), *(i for i in reversed(range(len(url))) if url[i] in '#?')]
+    cut = next((i for i in cuts if exists(url[:i])), cuts[-1])
+    return url[:cut], url[cut:]
+
+
 def base_uri(relative_path: str = '') -> str:
     """Get absolute path to resource, works for dev and for PyInstaller"""
     base_path = get_app_root()
