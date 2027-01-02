@@ -54,6 +54,8 @@ class State(dict):
             return
 
         def update_and_notify():
+            if key not in self:  # deleted before the page loaded
+                return
             self.__window._run_js_api_js(
                 f'window.pywebview.state[{json.dumps(_HALT_UPDATE + key)}] = '
                 f"JSON.parse('{escape_string(json.dumps(value))}')"
@@ -71,7 +73,8 @@ class State(dict):
             return _MISSING
 
         old_value = super().pop(key)
-        if should_update_js:
+        # Before the first page, there is nothing to delete and run_js() would raise
+        if should_update_js and self.__window.events.before_load.is_set():
             self.__window._run_js_api_js(
                 f'delete window.pywebview.state[{json.dumps(_HALT_UPDATE + key)}]'
             )
@@ -102,6 +105,39 @@ class State(dict):
         """Support dictionary-style deletion: del state['key']"""
         if self._delete_state_value(key) is _MISSING:
             raise KeyError(key)
+
+    # dict's own versions of these write to the storage directly, so the page and the handlers
+    # would miss the change
+    def update(self, /, *args: Any, **kwargs: Any) -> None:
+        for key, value in dict(*args, **kwargs).items():
+            self._set_state_value(key, value)
+
+    def __ior__(self, other: Any) -> Self:  # type: ignore[misc]
+        self.update(other)
+        return self
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        if key not in self:
+            self._set_state_value(key, default)
+        return self[key]
+
+    def pop(self, key: str, default: Any = _MISSING) -> Any:
+        value = self._delete_state_value(key)
+        if value is not _MISSING:
+            return value
+        if default is _MISSING:
+            raise KeyError(key)
+        return default
+
+    def popitem(self) -> tuple[str, Any]:
+        if not self:
+            raise KeyError('popitem(): state is empty')
+        key = next(reversed(self))
+        return key, self._delete_state_value(key)
+
+    def clear(self) -> None:
+        for key in list(self):
+            self._delete_state_value(key)
 
     def __add__(self, item: Callable[..., Any]) -> Self:
         self.__event_handlers.append(item)

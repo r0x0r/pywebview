@@ -91,6 +91,7 @@
 - `All` Reject the promise of a JS API call whose Python function returns `NaN` or `Infinity`, which are not valid JSON. The promise previously never settled. Thanks @Yuki638. [#1955](https://github.com/r0x0r/pywebview/pull/1955)
 - `All` Fix a `TypeError` in Javascript modules and other strict mode code when a `pywebview.state` property is set to the value it already has, or when a property that does not exist is deleted.
 - `All` Fix a 404 error for local files with a `#` or an encoded character such as `%23` in their path, for example an application in a folder named `C#`. The fragment of a local URL is no longer normalized as a file path, so `index.html#/route/` keeps its trailing slash. Thanks @Yuki638. [#1956](https://github.com/r0x0r/pywebview/pull/1956)
+- `All` Fix `window.state.update()`, `setdefault()`, `pop()`, `popitem()`, `clear()` and `|=` changing the state in Python without sending the change to the page or firing state events. Thanks @PettingFishV. [#1958](https://github.com/r0x0r/pywebview/pull/1958)
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.
 - `Android` `window.get_cookies()` returns HttpOnly cookies set by the built-in HTTP server. It read cookies from `document.cookie`, which does not include HttpOnly cookies.
 - `Android` `window.maximize()` logs a warning that maximizing is not supported instead of raising `AttributeError`.

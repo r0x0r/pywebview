@@ -1,4 +1,5 @@
 import json
+import time
 from threading import Lock
 
 import pytest
@@ -110,6 +111,46 @@ def test_state_dictionary_special_keys(window):
 def test_state_mixed_access(window):
     """Test mixing attribute and dictionary access"""
     run_test(webview, window, mixed_access_test)
+
+
+def test_state_dict_methods(window):
+    changes = []
+    window.state += lambda event, key, value: changes.append((event, key, value))
+    run_test(webview, window, dict_methods_test, (changes,))
+
+
+def test_state_delete_before_start(window):
+    window.state.test = 420
+    assert window.state.pop('test') == 420
+    run_test(webview, window, delete_before_start_test)
+
+
+def dict_methods_test(window, changes):
+    def keys():
+        return window.evaluate_js('Object.keys(pywebview.state).sort()')
+
+    # 'self' is a valid key for dict.update()
+    window.state.update({'a': 1}, self=2)
+    window.state |= {'c': 3}
+    assert window.state.setdefault('d', 4) == 4
+    assert window.state.setdefault('d', 5) == 4
+    assert keys() == ['a', 'c', 'd', 'self']
+
+    assert window.state.pop('a') == 1
+    assert window.state.pop('a', None) is None
+    assert window.state.popitem() == ('d', 4)
+    assert keys() == ['c', 'self']
+
+    window.state.clear()
+    assert keys() == []
+
+    # handlers run in their own threads
+    time.sleep(0.5)
+    assert sorted(event.value for event, _, _ in changes) == ['change'] * 4 + ['delete'] * 4
+
+
+def delete_before_start_test(window):
+    assert window.evaluate_js('Object.keys(pywebview.state).length === 0')
 
 
 def state_test(window):
