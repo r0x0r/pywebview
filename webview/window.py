@@ -724,11 +724,16 @@ class Window:
         if not isinstance(url, str):
             return None
         if is_local_url(url) and server and server.address and server.common_path is not None:
-            path, suffix = split_local_url(url)
-            is_file = os.path.exists(abspath(path))
+            if getattr(server, 'serves_files', True):
+                path, suffix = split_local_url(url)
+                is_file = os.path.exists(abspath(path))
+            else:  # a WSGI route, even if a file with the same name exists
+                path = url.split('#')[0].split('?')[0]
+                suffix = url[len(path) :]
+                is_file = False
             if path:
                 path = os.path.relpath(path, server.common_path).replace(os.sep, '/')
-            if is_file:  # anything else, such as a WSGI route, may already be encoded
+            if is_file:  # anything else may already be encoded
                 path = path.replace('%', '%25').replace('#', '%23').replace('?', '%3F')
             return urljoin(server.address, path + suffix)
         return url

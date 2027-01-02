@@ -144,3 +144,16 @@ def assert_wsgi_query_and_fragment(window):
 
     window.load_url('#/route')
     assert window.real_url == f'{window._server.address}#/route'
+
+
+@pytest.mark.parametrize('route', ['report%20name', 'report%20name?q=1#top', 'C#/page'])
+def test_wsgi_route_matching_a_file(monkeypatch, tmp_path, route):
+    """A file or folder with the same name as a WSGI route does not change the route."""
+    (tmp_path / 'report%20name').mkdir()
+    (tmp_path / 'C#').mkdir()
+    (tmp_path / 'C#' / 'page').touch()
+    monkeypatch.setattr('webview.util.get_app_root', lambda: str(tmp_path))
+    window = webview.create_window('WSGI route test')
+    _, _, window._server = BottleServer.start_server([Bottle()], None)
+    window._server.stop()
+    assert window._resolve_url(route) == f'{window._server.address}{route}'
