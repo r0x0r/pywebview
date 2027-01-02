@@ -61,10 +61,26 @@ class WebView2Core(ABC):
         self.pywebview_window = window
         # Set while a page's alert is shown; the backend's _show_alert clears it when it closes
         self._alert_open = False
+        self._page_entered_fullscreen = False
         self.url = None
         self.ishtml = False
         self.html = DEFAULT_HTML
         self.user_data_folder: str | None = None
+
+    def _sync_page_fullscreen(self, entering: bool):
+        # Both hosts clear the flag when native fullscreen ends, even if the page
+        # stays fullscreen. A later native entry then belongs to the application.
+        if entering:
+            if not self.form.is_fullscreen:
+                self._page_entered_fullscreen = True
+                self._toggle_page_fullscreen()
+        elif self._page_entered_fullscreen:
+            self._page_entered_fullscreen = False
+            if self.form.is_fullscreen:
+                self._toggle_page_fullscreen()
+
+    def _toggle_page_fullscreen(self):
+        self.form.toggle_fullscreen()
 
     def get_current_url(self):
         return self.url

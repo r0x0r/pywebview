@@ -25,12 +25,13 @@
 - `All` Support `async` JS API functions, exposed functions, event handlers, the `webview.start` function, state change handlers, menu actions and `evaluate_js` callbacks. Handlers of blocking window events (`before_show`, `before_load`, `closing`, `initialized` and `request_sent`) must be regular functions; subscribing an `async` one raises `TypeError`. Coroutines run on an asyncio event loop passed via the new `event_loop` parameter of `webview.start`, or on one started automatically when the first coroutine needs to run. [#1886](https://github.com/r0x0r/pywebview/pull/1886)
 - `All` Include aligned logging levels in console log messages and allow customizing their format through `webview.settings['LOG_FORMAT']`. [#1889](https://github.com/r0x0r/pywebview/pull/1889)
 - `All` New `webview.clear_data()` function that removes website data for all windows. Select cookies, the HTTP cache or web storage with the new `webview.WebsiteData` flags, e.g. `webview.clear_data(WebsiteData.CACHE)` to load changed files again. It removes all kinds of data by default. Qt cannot remove web storage, and on Qt open pages must be reloaded after the cache is cleared. [#1752](https://github.com/r0x0r/pywebview/issues/1752)
+- `Android` `Cocoa` `EdgeChromium` `QT` `WinUI3` Support HTML element fullscreen on Android, macOS 12.3 or later, WebView2 and QtWebEngine. [#1287](https://github.com/r0x0r/pywebview/issues/1287)
 - `QT` Support the `response_received` event for the main document on Qt 6.6 or newer.
 - `WinUI3` New WinUI 3 backend hosting WebView2, for platforms where pythonnet is unavailable, such as Windows on ARM64. Install it with `pip install "pywebview[winui3]"` and select it with `gui='winui3'`; it is also used automatically when WinForms cannot be loaded. Built on PyWinRT 4 and the Windows App SDK 2.x. Requires Python 3.11 or newer, the Edge WebView2 Runtime and the Windows App Runtime 2.x, at least the release that the installed `winrt-Microsoft.WindowsAppRuntime.Bootstrap` names (2.6.4 for its version 4!2.6.4). CI reads that release from the bootstrap rather than pinning one. [#1837](https://github.com/r0x0r/pywebview/pull/1837)
 
 ### 🚀 Improvements
 
-- `EdgeChromium` Update WebView2 runtime to 1.0.4402.50.
+- `EdgeChromium` Update WebView2 runtime to 1.0.4443.33.
 - `All` Improve [uv](https://docs.astral.sh/uv/) support. `uv sync` installs the development tools through a `dev` dependency group, and the development guide describes the uv workflow. The Code Quality and Type Check CI jobs use uv. [#1907](https://github.com/r0x0r/pywebview/pull/1907)
 - `All` Add a [guide](/guide/migration.md) for migrating from 6.x to 7.0.
 - `All` Log a warning when a remote HTTPS page gets the JS API while `IGNORE_SSL_ERRORS` is enabled. [#1878](https://github.com/r0x0r/pywebview/issues/1878)
@@ -86,6 +87,8 @@
 - `All` Fix `evaluate_js()` hanging forever when the window closes before the script returns. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `All` Fail immediately with `WebViewException` instead of waiting 20 seconds when a `Window` method is called on the main thread before `webview.start()`.
 - `All` Fix a server error from the built-in HTTP server when a page requested its root URL, `/`. It now answers with 404 Not Found. [#1930](https://github.com/r0x0r/pywebview/issues/1930)
+- `All` Reject the promise of a JS API call whose Python function returns `NaN` or `Infinity`, which are not valid JSON. The promise previously never settled. Thanks @Yuki638. [#1955](https://github.com/r0x0r/pywebview/pull/1955)
+- `All` Fix a `TypeError` in Javascript modules and other strict mode code when a `pywebview.state` property is set to the value it already has, or when a property that does not exist is deleted.
 - `All` Fix a 404 error for local files with a `#` or an encoded character such as `%23` in their path, for example an application in a folder named `C#`. The fragment of a local URL is no longer normalized as a file path, so `index.html#/route/` keeps its trailing slash. Thanks @Yuki638. [#1956](https://github.com/r0x0r/pywebview/pull/1956)
 - `Android` Fix `response_received` firing an extra time for HTTP error responses. Error responses to requests that pywebview resends itself, which are `https://` and non-loopback `http://` requests, are still reported twice.
 - `Android` `window.get_cookies()` returns HttpOnly cookies set by the built-in HTTP server. It read cookies from `document.cookie`, which does not include HttpOnly cookies.
@@ -134,6 +137,7 @@
 - `QT` The `resized` event fires when a window is resized back to the size it was created with.
 - `QT` A window created with `fullscreen=True` opens fullscreen. It was opened at its normal size, because positioning and showing the window undid fullscreen.
 - `QT` Fix a crash in `window.clear_cookies()`, which used the cookie store from a background thread.
+- `QT` The `qt5` extra skips PyQt5 5.15.12, which crashes when the application starts.
 - `QT` `Request.method` in the `request_sent` event is a string instead of a `QByteArray`, so the request can be serialized to JSON.
 - `QT` Fix confirmation dialogs showing only one button, `request_sent` header values being replaced with their keys, `evaluate_js()` hanging on some PySide versions and a `KeyError` when closing a window. [#1836](https://github.com/r0x0r/pywebview/pull/1836)
 - `QT` `navigator.permissions.query()` reports `granted` for the camera and microphone after a page is given access to them. It always reported `prompt`, because the `--use-fake-ui-for-media-stream` Chromium flag granted access without recording the permission. The flag is removed; access is still granted without asking the user, as before. Thanks @jchu634. [#1915](https://github.com/r0x0r/pywebview/issues/1915)
