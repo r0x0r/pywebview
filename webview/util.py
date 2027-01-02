@@ -281,6 +281,23 @@ class ImmutableDict(UserDict):
     def __delitem__(self, key: Any) -> None:
         raise KeyError('Deleting keys is not allowed.')
 
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        # Validate every key before applying any change, so a rejected
+        # update does not leave earlier entries already modified.
+        items = dict(*args, **kwargs)
+        for key in items:
+            if key not in self.data:
+                raise KeyError(f"Cannot add new key '{key}'. Only existing keys can be modified.")
+        self.data.update(items)
+
+    def __ior__(self, other: Any) -> ImmutableDict:
+        # UserDict.__ior__ writes to self.data directly, bypassing __setitem__.
+        self.update(other)
+        return self
+
+    def clear(self) -> None:
+        raise KeyError('Deleting keys is not allowed.')
+
 
 def is_app(url: str | Callable[..., Any] | None) -> TypeGuard[Callable[..., Any]]:
     """Returns true if 'url' is a WSGI app."""
